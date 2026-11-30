@@ -26,6 +26,9 @@ export default function ImportPage() {
   const [icalLoading, setIcalLoading] = useState(false)
   const [icalResult, setIcalResult] = useState<any>(null)
   const [icalError, setIcalError] = useState('')
+  // "Upload .ics file" — for sites that block Townstir's server
+  const [icsFile, setIcsFile] = useState<File | null>(null)
+  const [icsUploading, setIcsUploading] = useState(false)
 
   const [savedSources, setSavedSources] = useState<any[]>([])
   const [myTowns, setMyTowns] = useState<string[]>([])
@@ -278,6 +281,30 @@ export default function ImportPage() {
       setIcalError('Something went wrong. Please try again.')
     }
     setIcalLoading(false)
+  }
+
+  async function handleIcsUpload() {
+    if (!icsFile || !icalOrg) {
+      setIcalError('Enter the organization name and choose a calendar (.ics) file.')
+      return
+    }
+    setIcsUploading(true)
+    setIcalError('')
+    setIcalResult(null)
+    try {
+      const icsText = await icsFile.text()
+      const response = await authFetch('/api/import-ics-file', {
+        method: 'POST',
+        // feedUrl (if typed) is saved as the org's website only
+        body: JSON.stringify({ icsText, organization: icalOrg, website: feedUrl, town: selectedTown }),
+      })
+      const data = await response.json().catch(() => ({ error: `Upload failed (${response.status})` }))
+      if (data.error) setIcalError(data.error)
+      else setIcalResult(data)
+    } catch {
+      setIcalError('Could not read that file. Please try again.')
+    }
+    setIcsUploading(false)
   }
 
   return (
@@ -546,13 +573,33 @@ export default function ImportPage() {
               {icalLoading ? 'Importing…' : 'Import iCal Feed'}
             </button>
 
+            {/* Upload .ics file — for sites that block Townstir's server */}
+            <div style={{ background: 'white', border: '1.5px dashed #d1d5db', borderRadius: '12px', padding: '16px 18px', marginBottom: '28px' }}>
+              <div style={{ fontSize: '13px', fontWeight: 700, color: '#1f2937', marginBottom: '4px' }}>
+                Or upload a calendar file (.ics)
+              </div>
+              <div style={{ fontSize: '12px', color: '#6b7280', marginBottom: '12px', lineHeight: 1.5 }}>
+                For sites that block Townstir. Open the feed address in your browser to download the file, then upload it here
+                (uses the Organization above). It won't sync automatically — upload a fresh file now and then; events you already have are skipped.
+              </div>
+              <div style={{ display: 'flex', gap: '10px', alignItems: 'center', flexWrap: 'wrap' }}>
+                <input type="file" accept=".ics,text/calendar"
+                  onChange={e => setIcsFile(e.target.files?.[0] || null)}
+                  style={{ fontSize: '13px', flex: 1, minWidth: '200px' }} />
+                <button onClick={handleIcsUpload} disabled={icsUploading || !icsFile}
+                  style={{ background: 'white', color: '#1a3d2b', border: '1.5px solid #1a3d2b', padding: '9px 20px', borderRadius: '999px', fontSize: '13px', fontWeight: 700, cursor: icsUploading || !icsFile ? 'not-allowed' : 'pointer', opacity: icsUploading || !icsFile ? 0.6 : 1 }}>
+                  {icsUploading ? 'Importing…' : 'Upload & import'}
+                </button>
+              </div>
+            </div>
+
             {icalResult && (
               <div style={{ background: '#f0fdf4', borderRadius: '12px', padding: '20px', border: '1.5px solid #86efac', marginBottom: '28px' }}>
                 <h3 style={{ fontSize: '16px', fontWeight: 700, color: '#16803c', marginBottom: '12px' }}>✅ Import Complete!</h3>
                 <div style={{ fontSize: '14px', color: '#166534', marginBottom: '16px' }}>
                   <strong>{icalResult.imported}</strong> events imported &nbsp;·&nbsp;
                   <strong>{icalResult.skipped}</strong> skipped &nbsp;·&nbsp;
-                  <strong>{icalResult.total}</strong> total in feed
+                  <strong>{icalResult.total}</strong> total in {icalResult.source === 'file' ? 'file' : 'feed'}
                 </div>
                 {icalResult.results?.map((r: any, i: number) => (
                   <div key={i} style={{ background: 'white', borderRadius: '8px', padding: '10px 14px', marginBottom: '6px', fontSize: '12px' }}>

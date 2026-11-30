@@ -178,11 +178,16 @@ function respond(body: any, init?: { status?: number }): ImportFeedResult {
 // Imports (or re-syncs) one iCal feed or Squarespace events page.
 // No auth here: callers (api/import-ical, api/extract-events, api/sync-feeds)
 // must check who is asking before calling this.
-export async function importFeed(params: { feedUrl: string; organization: string; town: unknown }): Promise<ImportFeedResult> {
+// fileText: the contents of an .ics file uploaded by an admin, for sites that
+// block Townstir's server. Same import rules, but nothing is downloaded and no
+// feed is registered (there's nothing to sync from), so "removed by source"
+// checks don't run. feedUrl is then optional, kept only as the org's website.
+export async function importFeed(params: { feedUrl: string; organization: string; town: unknown; fileText?: string }): Promise<ImportFeedResult> {
   try {
-    const { feedUrl, organization, town: rawTown } = params
+    const { feedUrl, organization, town: rawTown, fileText } = params
+    const fromFile = typeof fileText === 'string'
 
-    if (!feedUrl || !organization) {
+    if ((!feedUrl && !fromFile) || !organization) {
       return respond({ error: 'feedUrl and organization required' }, { status: 400 })
     }
 
@@ -194,14 +199,21 @@ export async function importFeed(params: { feedUrl: string; organization: string
       }, { status: 400 })
     }
 
-    const fetched = await fetchSource(feedUrl)
-    if (!fetched.ok) {
-      return respond({
-        error: `Could not fetch the feed: ${fetched.problem}. Check that the address downloads a calendar file when opened in your browser.`,
-      }, { status: 400 })
+    let feedText: string
+    if (fromFile) {
+      if (!fileText!.includes('BEGIN:VCALENDAR')) {
+        return respond({ error: "That file isn't a calendar (.ics) file." }, { status: 400 })
+      }
+      feedText = fileText!
+    } else {
+      const fetched = await fetchSource(feedUrl)
+      if (!fetched.ok) {
+        return respond({
+          error: `Could not fetch the feed: ${fetched.problem}. If the address downloads a calendar file in your browser, the site is blocking Townstir — download the file and use "Upload .ics file" instead.`,
+        }, { status: 400 })
+      }
+      feedText = fetched.text
     }
-
-    const feedText = fetched.text
 
     // A source is either a real iCal feed, or a Squarespace events page
     // (read directly from the public page — see app/lib/squarespace.ts)
@@ -271,18 +283,22 @@ export async function importFeed(params: { feedUrl: string; organization: string
     const altUrl = sourceUrl.startsWith('https://')
       ? sourceUrl.replace(/^https:\/\//, 'http://')
       : sourceUrl.replace(/^http:\/\//, 'https://')
-    const { data: existingFeeds, error: feedLookupError } = await supabase
-      .from('ical_feeds')
-      .select('id, town, organization')
-      .in('url', [sourceUrl, altUrl])
-      .limit(1)
+    const { data: existingFeeds, error: feedLookupError } = fromFile
+      ? { data: null, error: null }
+      : await supabase
+          .from('ical_feeds')
+          .select('id, town, organization')
+          .in('url', [sourceUrl, altUrl])
+          .limit(1)
     if (feedLookupError) {
       console.error('Feed lookup failed:', feedLookupError)
       return respond({ error: 'Could not save feed' }, { status: 500 })
     }
 
-    let feedId: number
-    if (existingFeeds && existingFeeds.length > 0) {
+    let feedId: number | null = null
+    if (fromFile) {
+      // Uploaded file: nothing to sync from, so no feed is registered.
+    } else if (existingFeeds && existingFeeds.length > 0) {
       const existing = existingFeeds[0]
       const existingTown = await resolveTown(existing.town)
       if (existingTown && existingTown !== town) {
@@ -350,7 +366,7 @@ export async function importFeed(params: { feedUrl: string; organization: string
               restored++
             }
             // Link events imported before feed_id existed (never re-link another feed's event)
-            if (current.feed_id == null) {
+            if (current.feed_id == null && feedId != null) {
               await supabase.from('events').update({ feed_id: feedId }).eq('id', current.id)
             }
             const scheduleChanged =
@@ -467,7 +483,7 @@ export async function importFeed(params: { feedUrl: string; organization: string
     // and a feed that suddenly drops most of its events is treated as broken.
     let hidden = 0
     const feedUids = new Set(events.map((e: any) => e.uid).filter(Boolean))
-    if (feedUids.size > 0) {
+    if (feedId != null && feedUids.size > 0) {
       const lastFeedDate = events.reduce((max: string, e: any) => (e.dateStr > max ? e.dateStr : max), '')
       const { data: linked } = await supabase
         .from('events')
@@ -495,7 +511,7 @@ export async function importFeed(params: { feedUrl: string; organization: string
 
     await supabase
       .from('organizations')
-      .upsert([{ name: organization, website_url: sourceUrl, town }], {
+      .upsert([{ name: organization, website_url: sourceUrl || null, town }], {
         onConflict: 'name',
         ignoreDuplicates: true,
       })
@@ -507,7 +523,7 @@ export async function importFeed(params: { feedUrl: string; organization: string
       updated,
       total: events.length,
       results,
-      source: isSquarespace ? 'squarespace' : 'ical',
+      source: fromFile ? 'file' : isSquarespace ? 'squarespace' : 'ical',
       feedUrl: sourceUrl,
       feedId,
       town,
