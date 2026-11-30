@@ -1,3 +1,4 @@
+import { fetchSource } from './fetchSource'
 import { supabaseAdmin as supabase } from './supabaseAdmin'
 import { shouldAutoReject, AUTO_REJECT_NOTE } from './moderation'
 import {
@@ -10,7 +11,6 @@ import { resolveTown } from './towns'
 import { categorizeEvent } from './categorize'
 import { todayPT } from './dates'
 
-const UA = 'Mozilla/5.0 (compatible; Townstir/1.0; +https://www.townstir.com)'
 
 // Returns the UTC offset in ms for America/Los_Angeles at a given UTC date
 function getPacificOffsetMs(utcDate: Date): number {
@@ -194,15 +194,14 @@ export async function importFeed(params: { feedUrl: string; organization: string
       }, { status: 400 })
     }
 
-    const response = await fetch(feedUrl, {
-      headers: { 'User-Agent': UA },
-      signal: AbortSignal.timeout(20000),
-    })
-    if (!response.ok) {
-      return respond({ error: 'Could not fetch iCal feed' }, { status: 400 })
+    const fetched = await fetchSource(feedUrl)
+    if (!fetched.ok) {
+      return respond({
+        error: `Could not fetch the feed: ${fetched.problem}. Check that the address downloads a calendar file when opened in your browser.`,
+      }, { status: 400 })
     }
 
-    const feedText = await response.text()
+    const feedText = fetched.text
 
     // A source is either a real iCal feed, or a Squarespace events page
     // (read directly from the public page — see app/lib/squarespace.ts)
@@ -225,14 +224,11 @@ export async function importFeed(params: { feedUrl: string; organization: string
       sourceUrl = listUrl
       let pageHtml = feedText
       if (listUrl !== feedUrl) {
-        const pageRes = await fetch(listUrl, {
-          headers: { 'User-Agent': UA },
-          signal: AbortSignal.timeout(20000),
-        })
-        if (!pageRes.ok) {
-          return respond({ error: 'Could not fetch the Squarespace events page' }, { status: 400 })
+        const page = await fetchSource(listUrl)
+        if (!page.ok) {
+          return respond({ error: `Could not fetch the Squarespace events page: ${page.problem}` }, { status: 400 })
         }
-        pageHtml = await pageRes.text()
+        pageHtml = page.text
       }
       events = parseSquarespaceEvents(pageHtml, listUrl)
     }
