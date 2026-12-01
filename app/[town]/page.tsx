@@ -312,17 +312,20 @@ function HomeInner() {
     router.push(`/event/${ev.id}`)
   }
 
-  async function handleSearch() {
-    if (!search.trim()) { setAiFilters(null); return }
+  // `text` lets voice search pass what was just said: `search` state hasn't
+  // updated yet at that moment, so reading it would search the old words.
+  async function handleSearch(text?: string, voice = false) {
+    const query = text ?? search
+    if (!query.trim()) { setAiFilters(null); return }
     setIsSearching(true)
     try {
       const res = await fetch('/api/conversational-search', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ query: search }),
+        body: JSON.stringify({ query }),
       })
       const filters = await res.json()
-      track('search', { query: search.trim().slice(0, 100), source: 'calendar', town: townSlug })
+      track('search', { query: query.trim().slice(0, 100), source: 'calendar', town: townSlug, voice })
       setAiFilters(filters)
       if (filters.cats?.length > 0) setCatFilters(filters.cats)
       if (filters.tags?.length > 0) setTagFilters(filters.tags)
@@ -443,8 +446,9 @@ function HomeInner() {
                 const SR = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition
                 const r = new SR(); r.lang = 'en-US'
                 r.onresult = (e: any) => {
-                  setSearch(e.results[0][0].transcript)
-                  setTimeout(handleSearch, 100)
+                  const said = e.results[0][0].transcript
+                  setSearch(said)
+                  handleSearch(said, true)
                 }
                 r.start()
               }}
@@ -456,7 +460,7 @@ function HomeInner() {
             </button>
           )}
           <button
-            onClick={handleSearch}
+            onClick={() => handleSearch()}
             style={{ background: '#C9952A', color: '#fff', border: 'none', borderRadius: '999px', padding: '10px 26px', fontSize: '14px', fontWeight: 500, cursor: 'pointer', flexShrink: 0, fontFamily: 'inherit', opacity: isSearching ? 0.7 : 1 }}>
             {isSearching ? '…' : 'Search'}
           </button>

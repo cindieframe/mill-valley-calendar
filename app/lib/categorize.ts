@@ -15,7 +15,7 @@ export const CATEGORY_GUIDE: { key: string; means: string }[] = [
 
 export const TAG_GUIDE: { key: string; means: string }[] = [
   { key: 'free',      means: 'free to attend' },
-  { key: 'family',    means: 'aimed at kids and families (storytime, kids activities, family days) — not just any social or adult event' },
+  { key: 'family',    means: 'made specifically for children or families with children (storytime, kids classes and camps, family days, teen programs). NOT adult events that children may also attend, and NOT general community events, concerts, markets or festivals unless they are billed as for kids or families' },
   { key: 'wellness',  means: 'health or wellness focused' },
   { key: 'reg',       means: 'you must sign up, RSVP or register in advance (classes, workshops, limited-space programs). NOT just buying a ticket to a show or concert' },
   { key: 'volunteer', means: 'a volunteering opportunity' },
@@ -110,9 +110,11 @@ TAGS: key1,key2`
       max_tokens: 60,
       messages: [{ role: 'user', content: prompt }],
     })
-    const text = response.content[0].type === 'text' ? response.content[0].text : ''
-    const catMatch = text.match(/CATEGORIES:\s*([^\n]*)/)
-    const tagMatch = text.match(/TAGS:\s*([^\n]*)/)
+    // The model's reply. Kept separate from `text` (the event's own words),
+    // which the live-music rule in finalize() must check.
+    const reply = response.content[0].type === 'text' ? response.content[0].text : ''
+    const catMatch = reply.match(/CATEGORIES:\s*([^\n]*)/)
+    const tagMatch = reply.match(/TAGS:\s*([^\n]*)/)
     return { ...finalize(cleanCategories(catMatch?.[1]), cleanTags(tagMatch?.[1]), text), ok: true }
   } catch (err) {
     // ok: false lets callers report it instead of failing silently.
