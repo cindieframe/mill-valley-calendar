@@ -17,6 +17,7 @@
     "ical.js": "^2.2.1",
     "next": "16.1.6",
     "postcss": "^8.5.8",
+    "posthog-js": "^1.456.4",
     "react": "19.2.3",
     "react-datepicker": "^9.1.0",
     "react-dom": "19.2.3",

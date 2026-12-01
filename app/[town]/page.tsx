@@ -8,6 +8,7 @@ import { todayPT, addDays, dayOfWeek, noonDate } from '../lib/dates'
 import DatePicker from 'react-datepicker'
 import 'react-datepicker/dist/react-datepicker.css'
 import Header from '../components/Header'
+import { track } from '../lib/analytics'
 import { Suspense } from 'react'
 import { useParams, useSearchParams } from 'next/navigation'
 
@@ -286,10 +287,29 @@ function HomeInner() {
   })
   const sortedDates = Object.keys(grouped).sort()
 
-  function navigateToEvent(id: string) {
+  // Analytics: record when a visitor's choices leave them with nothing to see.
+  // Not tied to typing in the search box (that would fire on every keystroke).
+  const noResults = !loading && sessionLoaded && filtered.length === 0 && !(currentView === 'pick' && !fromDate)
+  useEffect(() => {
+    if (!noResults) return
+    track('no_results', {
+      town: townSlug, view: currentView,
+      filters: catFilters.length + tagFilters.length + (orgFilter ? 1 : 0),
+      searched: !!(aiFilters || search),
+    })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [noResults, currentView, catFilters, tagFilters, orgFilter, aiFilters, fromDate, toDate])
+
+  function navigateToEvent(ev: any) {
     const saved = loadSession()
     if (saved) saveSession({ ...saved, _navigatedAway: true })
-    router.push(`/event/${id}`)
+    track('event_clicked', {
+      event_id: ev.id,
+      position: filtered.indexOf(ev) + 1,
+      days_ahead: Math.round((noonDate(ev.date).getTime() - noonDate(todayStr).getTime()) / 86400000),
+      source: 'calendar', view: currentView, town: townSlug,
+    })
+    router.push(`/event/${ev.id}`)
   }
 
   async function handleSearch() {
@@ -302,6 +322,7 @@ function HomeInner() {
         body: JSON.stringify({ query: search }),
       })
       const filters = await res.json()
+      track('search', { query: search.trim().slice(0, 100), source: 'calendar', town: townSlug })
       setAiFilters(filters)
       if (filters.cats?.length > 0) setCatFilters(filters.cats)
       if (filters.tags?.length > 0) setTagFilters(filters.tags)
@@ -324,15 +345,18 @@ function HomeInner() {
   }
 
   function clearSearch() {
+    track('search_cleared', { town: townSlug })
     setSearch(''); setAiFilters(null); setCatFilters([]); setTagFilters([])
     setCurrentView('today'); setFromDate(null); setToDate(null)
   }
 
   function toggleCat(key: string) {
+    track('category_filter', { category: key, on: !catFilters.includes(key), town: townSlug })
     setCatFilters(prev => prev.includes(key) ? prev.filter(k => k !== key) : [...prev, key])
   }
 
   function toggleTag(key: string) {
+    track('tag_filter', { tag: key, on: !tagFilters.includes(key), town: townSlug })
     setTagFilters(prev => prev.includes(key) ? prev.filter(t => t !== key) : [...prev, key])
   }
 
@@ -359,7 +383,7 @@ function HomeInner() {
             <a href={`/org/login?town=${encodeURIComponent(townName)}`} style={{ color: 'rgba(255,255,255,0.65)', fontSize: '13px', textDecoration: 'none' }}>
               Org Login
             </a>
-            <button onClick={() => router.push(`/post-event?town=${encodeURIComponent(townSlug)}`)}
+            <button onClick={() => { track('post_event_clicked', { town: townSlug }); router.push(`/post-event?town=${encodeURIComponent(townSlug)}`) }}
               style={{ background: '#C9952A', color: '#fff', border: 'none', borderRadius: '8px', padding: '7px 16px', fontSize: '13px', fontWeight: 500, cursor: 'pointer', fontFamily: 'inherit' }}>
               + Post Event
             </button>
@@ -381,7 +405,7 @@ function HomeInner() {
                 {towns.map(t => (
                   t.slug === 'marin' ? (
                     <div key={t.slug}
-                      onClick={() => { router.push(`/${t.slug}`); setTownOpen(false) }}
+                      onClick={() => { track('town_changed', { from: townSlug, to: t.slug, source: 'calendar' }); router.push(`/${t.slug}`); setTownOpen(false) }}
                       style={{ padding: '11px 16px', fontSize: '15px', fontWeight: t.slug === townSlug ? 600 : 500, color: t.slug === townSlug ? '#1a3d2b' : '#374151', cursor: 'pointer', borderBottom: '1.5px solid #e5e7eb', background: t.slug === townSlug ? '#f0fdf4' : '#fafdfb', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', textAlign: 'left' }}>
                       {t.name}
                       <span style={{ fontSize: '10px', fontWeight: 600, padding: '2px 8px', borderRadius: '999px', background: '#e1f5ee', color: '#04342c' }}>
@@ -390,7 +414,7 @@ function HomeInner() {
                     </div>
                   ) : (
                     <div key={t.slug}
-                      onClick={() => { router.push(`/${t.slug}`); setTownOpen(false) }}
+                      onClick={() => { track('town_changed', { from: townSlug, to: t.slug, source: 'calendar' }); router.push(`/${t.slug}`); setTownOpen(false) }}
                       style={{ padding: '11px 16px', fontSize: '15px', fontWeight: t.slug === townSlug ? 600 : 400, color: t.slug === townSlug ? '#1a3d2b' : '#374151', cursor: 'pointer', borderBottom: '1px solid #f3f4f6', background: t.slug === townSlug ? '#f0fdf4' : 'white', textAlign: 'left' }}>
                       {t.name}
                     </div>
@@ -440,7 +464,7 @@ function HomeInner() {
 
         <div style={{ display: 'flex', justifyContent: 'center', gap: '8px', flexWrap: 'wrap' }}>
           {shortcuts.map(({ label, value, shortLabel }) => (
-            <button key={value} onClick={() => setCurrentView(value)}
+            <button key={value} onClick={() => { setCurrentView(value); track('date_filter', { value, town: townSlug }) }}
               style={{
                 border: `1.5px solid ${currentView === value ? '#1a3d2b' : '#d0d6db'}`,
                 background: currentView === value ? '#1a3d2b' : '#fff',
@@ -460,7 +484,11 @@ function HomeInner() {
         <div style={{ background: '#fff', borderBottom: '1px solid #e8eaed', padding: '12px 40px', display: 'flex', justifyContent: 'center' }}>
           <DatePicker
             selected={fromDate}
-            onChange={(dates) => { const [s, e] = dates as [Date | null, Date | null]; setFromDate(s); setToDate(e) }}
+            onChange={(dates) => {
+              const [s, e] = dates as [Date | null, Date | null]
+              setFromDate(s); setToDate(e)
+              if (s && e) track('dates_picked', { days: Math.round((e.getTime() - s.getTime()) / 86400000) + 1, town: townSlug })
+            }}
             startDate={fromDate} endDate={toDate}
             selectsRange inline className="date-picker-input"
           />
@@ -469,7 +497,7 @@ function HomeInner() {
 
       <div className="desktop-filters">
         <div style={{ background: '#f2f3f5', padding: '10px 20px 8px', display: 'flex', gap: '10px', flexWrap: 'wrap', justifyContent: 'center' }}>
-          <button onClick={() => setCatFilters([])}
+          <button onClick={() => { setCatFilters([]); track('category_filter_cleared', { town: townSlug }) }}
             style={{ border: `1.5px solid ${catFilters.length === 0 ? '#1a3d2b' : '#d0d6db'}`, background: catFilters.length === 0 ? '#1a3d2b' : '#fff', color: catFilters.length === 0 ? '#fff' : '#444', borderRadius: '8px', padding: '5px 14px', fontSize: '13px', fontWeight: catFilters.length === 0 ? 600 : 400, cursor: 'pointer', fontFamily: 'inherit' }}>
             All
           </button>
@@ -499,7 +527,7 @@ function HomeInner() {
 
       <div className="mobile-filters">
         <div style={{ background: '#f2f3f5', padding: '6px 20px 4px', display: 'flex', justifyContent: 'center' }}>
-          <button onClick={() => setShowFilterDrawer(true)}
+          <button onClick={() => { setShowFilterDrawer(true); track('filter_drawer_opened', { town: townSlug }) }}
             style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', background: (catFilters.length + tagFilters.length + (orgFilter ? 1 : 0)) > 0 ? '#1a3d2b' : '#fff', border: `1px solid ${(catFilters.length + tagFilters.length + (orgFilter ? 1 : 0)) > 0 ? '#1a3d2b' : '#d0d6db'}`, borderRadius: '999px', padding: '7px 18px', cursor: 'pointer', fontFamily: 'inherit' }}>
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke={(catFilters.length + tagFilters.length + (orgFilter ? 1 : 0)) > 0 ? '#fff' : '#555'} strokeWidth="2" strokeLinecap="round">
               <line x1="4" y1="6" x2="20" y2="6"/><line x1="8" y1="12" x2="16" y2="12"/><line x1="11" y1="18" x2="13" y2="18"/>
@@ -525,7 +553,7 @@ function HomeInner() {
               </span>
               <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
                 {(catFilters.length + tagFilters.length + (orgFilter ? 1 : 0)) > 0 && (
-                  <button onClick={() => { setCatFilters([]); setTagFilters([]); setOrgFilter('') }}
+                  <button onClick={() => { setCatFilters([]); setTagFilters([]); setOrgFilter(''); track('filters_cleared', { town: townSlug }) }}
                     style={{ background: 'none', border: 'none', fontSize: '13px', color: '#3a7d44', fontWeight: 500, cursor: 'pointer', fontFamily: 'inherit' }}>
                     Clear all
                   </button>
@@ -570,7 +598,7 @@ function HomeInner() {
             {orgList.length > 0 && (
               <div style={{ padding: '0 20px' }}>
                 <p style={{ fontSize: '11px', fontWeight: 600, color: '#888', textTransform: 'uppercase', letterSpacing: '0.7px', margin: '0 0 10px' }}>Organization</p>
-                <select value={orgFilter} onChange={e => setOrgFilter(e.target.value)}
+                <select value={orgFilter} onChange={e => { setOrgFilter(e.target.value); track('org_filter', { set: !!e.target.value, town: townSlug }) }}
                   style={{ width: '100%', borderRadius: '8px', padding: '9px 14px', fontSize: '13px', fontFamily: 'inherit', cursor: 'pointer', outline: 'none', border: `1.5px solid ${orgFilter ? '#1a3d2b' : '#d0d6db'}`, color: '#444', background: '#fff' }}>
                   <option value=''>All Organizations</option>
                   {orgList.map(org => <option key={org} value={org}>{org}</option>)}
@@ -584,7 +612,7 @@ function HomeInner() {
       <div style={{ maxWidth: '860px', margin: '0 auto', padding: '4px 16px 40px' }}>
         {orgList.length > 0 && (
           <div className="org-dropdown" style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: '-34px', position: 'relative', zIndex: 1 }}>
-            <select value={orgFilter} onChange={e => setOrgFilter(e.target.value)}
+            <select value={orgFilter} onChange={e => { setOrgFilter(e.target.value); track('org_filter', { set: !!e.target.value, town: townSlug }) }}
               style={{ borderRadius: '8px', padding: '5px 14px', fontSize: '12px', fontFamily: 'inherit', cursor: 'pointer', outline: 'none', border: `1.5px solid ${orgFilter ? '#1a3d2b' : '#d0d6db'}`, color: '#444', background: '#fff' }}>
               <option value=''>All Organizations</option>
               {orgList.map(org => <option key={org} value={org}>{org}</option>)}
@@ -607,7 +635,7 @@ function HomeInner() {
                 const tagKeys: string[] = ev.tags ? ev.tags.split(',').map((t: string) => t.trim()).filter((t: string) => !catKeys.includes(t)) : []
                 const desc = ev.description?.trim()
                 return (
-                  <div key={ev.id} onClick={() => navigateToEvent(ev.id)} className="event-card-outer"
+                  <div key={ev.id} onClick={() => navigateToEvent(ev)} className="event-card-outer"
                     style={{ background: '#fff', borderRadius: '10px', padding: '11px 14px', marginBottom: '6px', display: 'flex', alignItems: 'flex-start', boxShadow: '0 1px 3px rgba(0,0,0,0.07)', cursor: 'pointer' }}
                     onMouseOver={e => (e.currentTarget.style.boxShadow = '0 2px 8px rgba(0,0,0,0.11)')}
                     onMouseOut={e => (e.currentTarget.style.boxShadow = '0 1px 3px rgba(0,0,0,0.07)')}>

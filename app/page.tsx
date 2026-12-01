@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import { supabase } from './supabase'
 import { colors, fonts } from './lib/tokens'
 import { todayPT } from './lib/dates'
+import { track } from './lib/analytics'
 
 const SUPABASE_ASSETS = 'https://uacthqlmxhslqzddfxwt.supabase.co/storage/v1/object/public/site-assets'
 const HERO_IMAGE = `${SUPABASE_ASSETS}/aranxa-esteve-pOXHU0UEDcg-unsplash.jpg`
@@ -237,6 +238,7 @@ export default function HomeBPage() {
     if (!q) { router.push(`/${selectedTown.slug}`); return }
 
     setSearching(true)
+    track('search', { query: q.slice(0, 100), source: 'landing', town: selectedTown.slug })
     try {
       const res = await fetch('/api/conversational-search', {
         method: 'POST',
@@ -269,6 +271,7 @@ export default function HomeBPage() {
   }
 
   function selectTown(t: { slug: string; name: string }) {
+    if (t.slug !== selectedTown.slug) track('town_changed', { from: selectedTown.slug, to: t.slug, source: 'landing' })
     setSelectedTown(t)
     setHeroDropdownOpen(false)
     setSectionDropdownOpen(false)
@@ -355,7 +358,7 @@ export default function HomeBPage() {
 
       {/* CTA */}
       <div style={{ display: 'flex', justifyContent: 'center', padding: '28px 24px 0' }}>
-        <button onClick={() => router.push(`/${selectedTown.slug}`)}
+        <button onClick={() => { track('browse_all_clicked', { town: selectedTown.slug }); router.push(`/${selectedTown.slug}`) }}
           style={{ background: colors.navBg, color: '#fff', border: 'none', padding: '13px 40px', borderRadius: '999px', fontSize: '15px', fontWeight: 500, cursor: 'pointer', fontFamily: fonts.sans }}>
           Browse all {selectedTown.name} events →
         </button>
@@ -379,8 +382,8 @@ export default function HomeBPage() {
           <div style={{ textAlign: 'center', padding: '40px', color: colors.textSecondary }}>Loading…</div>
         ) : (
           <div className="event-grid-b" style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '16px' }}>
-            {featuredEvents.map(ev => (
-              <div key={ev.id} onClick={() => router.push(`/event/${ev.id}`)}
+            {featuredEvents.map((ev, i) => (
+              <div key={ev.id} onClick={() => { track('event_clicked', { event_id: ev.id, position: i + 1, source: 'landing_featured', town: selectedTown.slug }); router.push(`/event/${ev.id}`) }}
                 style={{ background: '#fff', borderRadius: '12px', overflow: 'hidden', cursor: 'pointer', border: `0.5px solid ${colors.borderLight}`, boxShadow: '0 1px 4px rgba(0,0,0,0.06)' }}
                 onMouseOver={e => (e.currentTarget.style.boxShadow = '0 6px 20px rgba(0,0,0,0.12)')}
                 onMouseOut={e => (e.currentTarget.style.boxShadow = '0 1px 4px rgba(0,0,0,0.06)')}>
@@ -404,7 +407,7 @@ export default function HomeBPage() {
         )}
 
         <div style={{ textAlign: 'center', marginTop: '28px' }}>
-          <button onClick={() => router.push(`/${selectedTown.slug}`)}
+          <button onClick={() => { track('browse_all_clicked', { town: selectedTown.slug }); router.push(`/${selectedTown.slug}`) }}
             style={{ background: 'none', border: `1px solid ${colors.borderLight}`, color: colors.textSecondary, padding: '11px 36px', borderRadius: '999px', fontSize: '14px', cursor: 'pointer', fontFamily: fonts.sans }}>
             See all {selectedTown.name} events →
           </button>

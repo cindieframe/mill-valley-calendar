@@ -1,5 +1,6 @@
 'use client'
 import { useEffect, useRef, useState } from 'react'
+import { track } from '../../lib/analytics'
 
 // Calendar links are built on the server (app/lib/calendar.ts) so times are
 // always correct Pacific time, regardless of the visitor's browser or timezone.
@@ -32,7 +33,11 @@ export default function ShareButtons({ eventId, title, date, time, location, add
     }
   }, [calendarOpen])
 
+  // Which buttons people use on an event page (no personal data sent).
+  const act = (action: string) => track('event_action', { action, event_id: eventId })
+
   function copyLink() {
+    act('share_copy_link')
     navigator.clipboard.writeText(url)
     setCopied(true)
     setTimeout(() => setCopied(false), 2000)
@@ -82,7 +87,7 @@ export default function ShareButtons({ eventId, title, date, time, location, add
 
           <div ref={calendarRef} style={{ position: 'relative' }}>
             <button
-              onClick={() => setCalendarOpen(o => !o)}
+              onClick={() => { if (!calendarOpen) act('add_to_calendar_opened'); setCalendarOpen(o => !o) }}
               aria-haspopup="menu"
               aria-expanded={calendarOpen}
               style={primaryBtn}
@@ -104,7 +109,7 @@ export default function ShareButtons({ eventId, title, date, time, location, add
                   href={googleCalendarUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  onClick={() => setCalendarOpen(false)}
+                  onClick={() => { act('add_to_calendar_google'); setCalendarOpen(false) }}
                   style={menuItem}
                 >
                   Google Calendar
@@ -112,7 +117,7 @@ export default function ShareButtons({ eventId, title, date, time, location, add
                 <a
                   role="menuitem"
                   href={icsUrl}
-                  onClick={() => setCalendarOpen(false)}
+                  onClick={() => { act('add_to_calendar_ics'); setCalendarOpen(false) }}
                   style={{ ...menuItem, borderTop: '1px solid #f0f1f3' }}
                 >
                   Apple / Outlook (.ics)
@@ -121,20 +126,21 @@ export default function ShareButtons({ eventId, title, date, time, location, add
             )}
           </div>
 
-         <a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address || location)}`} target="_blank" rel="noopener noreferrer" style={secondaryBtn}>Get Directions</a>
+         <a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address || location)}`} target="_blank" rel="noopener noreferrer" onClick={() => act('directions')} style={secondaryBtn}>Get Directions</a>
           {website && (
-            <a href={website} target="_blank" rel="noopener noreferrer" style={secondaryBtn}>
+            <a href={website} target="_blank" rel="noopener noreferrer" onClick={() => act('website')} style={secondaryBtn}>
               Learn More
             </a>
           )}
           {meetingLink && (
-            <a href={meetingLink} target="_blank" rel="noopener noreferrer" style={secondaryBtn}>
+            <a href={meetingLink} target="_blank" rel="noopener noreferrer" onClick={() => act('join_online')} style={secondaryBtn}>
               Join Online
             </a>
           )}
           {contactCode && (
             <button
               onClick={() => {
+                act('contact_organizer')
                 const email = atob(contactCode)
                 window.location.href = `mailto:${email}?subject=${encodeURIComponent(`Question about ${title}`)}`
               }}
@@ -152,7 +158,7 @@ export default function ShareButtons({ eventId, title, date, time, location, add
           Share this event
         </div>
         <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-          <a href={`sms:?body=${encodeURIComponent(text)}`} style={shareBtn}>
+          <a href={`sms:?body=${encodeURIComponent(text)}`} onClick={() => act('share_text')} style={shareBtn}>
             Text
           </a>
           <button
@@ -161,13 +167,13 @@ export default function ShareButtons({ eventId, title, date, time, location, add
           >
             {copied ? 'Copied!' : 'Copy Link'}
           </button>
-          <a href={`mailto:?subject=${encodeURIComponent(title)}&body=${encodeURIComponent(text)}`} style={shareBtn}>
+          <a href={`mailto:?subject=${encodeURIComponent(title)}&body=${encodeURIComponent(text)}`} onClick={() => act('share_email')} style={shareBtn}>
             Email
           </a>
 
-            <a href={`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(url)}`} target="_blank" rel="noopener noreferrer" style={{ ...shareBtn, background: '#1877f2', color: '#fff', border: 'none' }}>Facebook</a>
+            <a href={`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(url)}`} target="_blank" rel="noopener noreferrer" onClick={() => act('share_facebook')} style={{ ...shareBtn, background: '#1877f2', color: '#fff', border: 'none' }}>Facebook</a>
 
-            <a href={`https://twitter.com/intent/tweet?text=${encodeURIComponent(title)}&url=${encodeURIComponent(url)}`} target="_blank" rel="noopener noreferrer" style={{ ...shareBtn, background: '#000', color: '#fff', border: 'none' }}>X</a>
+            <a href={`https://twitter.com/intent/tweet?text=${encodeURIComponent(title)}&url=${encodeURIComponent(url)}`} target="_blank" rel="noopener noreferrer" onClick={() => act('share_x')} style={{ ...shareBtn, background: '#000', color: '#fff', border: 'none' }}>X</a>
 
         </div>
       </div>
