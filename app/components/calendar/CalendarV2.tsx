@@ -22,12 +22,13 @@ import { serif, sans } from '../../lib/fonts'
 import BulletinHeader from './BulletinHeader'
 import EventRow from './EventRow'
 import PickDates from './PickDates'
+import TownMenu from './TownMenu'
 import { type CalEvent, dayHeading, daysAhead, hasEnded, hasMusic, isFree, normalizeCat, rangeLabel } from './display'
 import s from './calendar.module.css'
 
 type View = 'all' | 'today' | 'weekend' | 'pick'
 type AiFilters = { cats?: string[]; tags?: string[]; dateFrom?: string | null; dateTo?: string | null; keyword?: string }
-type Town = { slug: string; name: string }
+type Town = { slug: string; name: string; county?: string | null }
 type Saved = { town: string; view: View; from: string | null; to: string | null; what: string[]; free: boolean; search: string; ai: AiFilters | null; back: boolean }
 
 const PAGE_SIZE = 40
@@ -114,7 +115,7 @@ export default function CalendarV2({ routeSuffix = '/preview' }: { routeSuffix?:
 
   useEffect(() => {
     getEvents(townSlug).then(data => { setEvents(data as CalEvent[]); setLoading(false) })
-    supabase.from('towns').select('slug, name').eq('active', true).order('name')
+    supabase.from('towns').select('slug, name, county').eq('active', true).order('name')
       .then(({ data }) => setTowns((data || []) as Town[]))
   }, [townSlug])
 
@@ -258,6 +259,8 @@ export default function CalendarV2({ routeSuffix = '/preview' }: { routeSuffix?:
     setFree(f => !f)
   }
 
+  const closeTownMenu = useCallback(() => setTownPanel(false), [])
+
   function goToTown(slug: string) {
     t('town_changed', { from: townSlug, to: slug, source: 'calendar' })
     setTownPanel(false)
@@ -304,31 +307,14 @@ export default function CalendarV2({ routeSuffix = '/preview' }: { routeSuffix?:
         <section className={s.masthead}>
           <div className={s.townRow}>
             <h1 className={s.townName}>{townName}</h1>
-            <button className={s.changeTown} aria-expanded={townPanel} onClick={() => setTownPanel(o => !o)}>
-              Change town
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
-            </button>
-          </div>
-
-          {townPanel && (
-            <div className={s.townPanel}>
-              <div className={s.townPanelHead}>
-                <div className={s.townPanelTitle}>Where do you want to look?</div>
-                <button className={s.btn} onClick={() => setTownPanel(false)}>Close</button>
-              </div>
-              <button className={`${s.marinBtn} ${isMarin ? s.current : ''}`} onClick={() => goToTown('marin')} aria-current={isMarin ? 'page' : undefined}>
-                <strong>All of Marin County</strong>
-                <span>Every town’s events in one list, with the town shown on each event</span>
+            <div className={s.townMenuWrap}>
+              <button className={s.changeTown} data-town-button aria-expanded={townPanel} aria-haspopup="dialog" onClick={() => setTownPanel(o => !o)}>
+                Change town
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
               </button>
-              <div className={s.smallLabel} style={{ margin: '18px 0 8px' }}>Or one town</div>
-              <div className={s.townGrid}>
-                {towns.map(tw => (
-                  <button key={tw.slug} className={`${s.townBtn} ${tw.slug === townSlug ? s.current : ''}`}
-                    onClick={() => goToTown(tw.slug)} aria-current={tw.slug === townSlug ? 'page' : undefined}>{tw.name}</button>
-                ))}
-              </div>
+              {townPanel && <TownMenu towns={towns} current={townSlug} onPick={goToTown} onClose={closeTownMenu} />}
             </div>
-          )}
+          </div>
 
           <form className={s.search} role="search" onSubmit={e => { e.preventDefault(); runSearch() }}>
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#5E5A50" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></svg>

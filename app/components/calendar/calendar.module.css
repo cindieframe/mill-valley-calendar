@@ -27,15 +27,20 @@
 .townRow { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; padding-bottom: 16px; border-bottom: 4px double var(--ink); }
 .townName { margin: 0; font: 600 44px/1.05 var(--font-serif, Georgia), Georgia, serif; letter-spacing: -0.6px; }
 .changeTown { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 16px; border: 2px solid var(--ink); border-radius: 6px; background: var(--paper); color: var(--ink); font-weight: 700; font-size: 15px; cursor: pointer; }
-.townPanel { margin-top: 16px; padding: 20px 22px; border: 1.5px solid var(--ink); border-radius: 8px; background: var(--paper); }
-.townPanelHead { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; gap: 12px; }
-.townPanelTitle { font: 600 22px var(--font-serif, Georgia), Georgia, serif; }
-.marinBtn { width: 100%; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 14px 18px; text-align: left; border: 1.5px solid var(--border); border-radius: 6px; background: var(--tint); color: var(--ink); text-decoration: none; }
-.marinBtn strong { font: 600 20px var(--font-serif, Georgia), Georgia, serif; }
-.marinBtn span { font-size: 15px; color: var(--ink-soft); }
-.townGrid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
-.townBtn { display: flex; align-items: center; justify-content: center; min-height: 52px; border: 1.5px solid var(--border); border-radius: 6px; background: var(--paper); color: var(--ink); font-weight: 600; font-size: 16px; text-decoration: none; }
-.current { border: 2px solid var(--ink); background: var(--selected-tint); font-weight: 700; }
+/* Change town menu (floats over the page) */
+.townMenuWrap { position: relative; }
+.townMenu { position: absolute; top: calc(100% + 8px); left: 0; z-index: 40; width: 300px; max-width: calc(100vw - 32px); background: var(--paper); border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 12px 32px rgba(28,27,24,.16); overflow: hidden; }
+.townSearch { padding: 10px; border-bottom: 1px solid var(--rule-light); }
+.townSearch input { width: 100%; height: 42px; padding: 0 12px; border: 1px solid var(--border-search); border-radius: 6px; font: 400 16px var(--font-sans, system-ui), sans-serif; color: var(--ink); }
+.townScroll { max-height: min(70vh, 580px); overflow-y: auto; padding: 6px 0; }
+.townGroup { padding: 10px 16px 4px; font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.townList { list-style: none; margin: 0; padding: 0; }
+.townItem { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 46px; padding: 0 16px; border: 0; background: transparent; text-align: left; font-size: 16px; font-weight: 500; color: var(--ink); cursor: pointer; }
+.townItem:hover { background: var(--tint); }
+.townItem:focus-visible { outline: 3px solid var(--ink); outline-offset: -3px; }
+.townItemOn { font-weight: 700; color: var(--green); background: var(--selected-tint); }
+.townSep { height: 1px; margin: 6px 16px; background: var(--rule-light); }
+.townEmpty { padding: 14px 16px; font-size: 15px; color: var(--muted); }
 .smallLabel { font-size: 13px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
 
 /* ── Search ── */
@@ -160,9 +165,9 @@
   .phoneMenu a:last-child { border-bottom: 0; }
   .masthead { padding-top: 14px; }
   .townRow { justify-content: space-between; gap: 10px; padding-bottom: 12px; }
+  .townMenu { left: auto; right: 0; }
   .townName { font-size: 30px; }
   .changeTown { min-height: 40px; font-size: 14px; padding: 0 12px; }
-  .townGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .search { height: 48px; margin-top: 12px; }
   .filters { display: block; margin-top: 10px; }
   .filters > .smallLabel { display: none; }
