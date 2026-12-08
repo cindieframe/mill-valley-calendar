@@ -65,6 +65,7 @@ export type AnalyticsEvent =
   | 'filter_drawer_opened'    // { town }  (phone "Filters" button)
   | 'town_changed'            // { from, to, source: 'calendar' | 'landing' }
   | 'event_clicked'           // { event_id, position, days_ahead, source, town }
+  | 'event_expanded'          // { event_id, position, days_ahead, town }  (new calendar: details opened in the list)
   | 'browse_all_clicked'      // { town }  (landing page)
   | 'post_event_clicked'      // { town }
   | 'event_action'            // { action, event_id }  (event detail page buttons)

@@ -17,7 +17,8 @@ const CATS: Record<string, { label: string }> = {
   arts:      { label: 'Arts & Performances' },
   food:      { label: 'Food, Drink & Social' },
   community: { label: 'Community' },
-  youth:     { label: 'Youth' },
+  // Kids' events are stored as 'family' (app/lib/categorize.ts); 'youth' matched nothing.
+  family:    { label: 'Youth' },
   classes:   { label: 'Classes & Lectures' },
   gov:       { label: "Local Gov't" },
 }
@@ -37,7 +38,7 @@ const CAT_LABELS: Record<string, string> = {
   outdoors:  'Outdoors',
   arts:      'Arts',
   food:      'Food & Drink',
-  community: 'Commmunity',
+  community: 'Community',
   youth:     'Youth',
   family:    'Youth',
   classes:   'Classes',

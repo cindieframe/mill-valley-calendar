@@ -288,3 +288,58 @@ export function resolveTags(event: {
 
 export function isCategory(key: string): boolean { return key in CATEGORIES }
 export function isTag(key: string): boolean { return key in TAGS && !isCategory(key) }
+// ─────────────────────────────────────────────────────────────────────────────
+// "Town bulletin" design (calendar redesign, Dec 2026).
+// Mockups: claude.ai canvas "Townstir — new calendar design".
+// Components read these as CSS custom properties (see bulletinCssVars) so
+// CSS modules can use them too. Change a value here, not in a component.
+// ─────────────────────────────────────────────────────────────────────────────
+
+export const bulletin = {
+  paper: '#FFFFFF',        // page background (white chosen over cream / grey)
+  ink: '#1C1B18',          // main text, selected underline, rules above days
+  inkSoft: '#3E3B34',      // secondary text (place, meta)
+  body: '#4A463E',         // descriptions, category labels
+  muted: '#6E695E',        // small labels (day above time, field labels) — 5.3:1 on white
+  rule: '#D8D1C2',         // line under day headings, header line
+  ruleLight: '#E3DCCB',    // lines between events
+  border: '#CFC7B5',       // button borders
+  borderSearch: '#B9B1A0', // search box border
+  tint: '#F4EFE3',         // opened event / hover background
+  selectedTint: '#F1ECE1', // selected category button
+  green: '#2E6B47',        // organization names, "Free"
+  logoTown: '#1F4A33',     // "town" in logo
+  logoStir: '#3A8A5C',     // "stir" in logo
+  amber: '#E3A93C',        // Post an event (dark text on it)
+  maxWidth: '1100px',
+} as const
+
+// Category keys as stored in events.category (see app/lib/categorize.ts).
+// Short labels for the calendar. Colors differ in lightness, not hue alone.
+// `browse: false` = not offered as a filter button (still shown on events).
+export const EVENT_CATEGORIES: { key: string; label: string; color: string; browse: boolean }[] = [
+  { key: 'arts',      label: 'Arts',         color: '#6B4FB3', browse: true },
+  { key: 'food',      label: 'Food & drink', color: '#C0621E', browse: true },
+  { key: 'community', label: 'Community',    color: '#2B6CB0', browse: true },
+  { key: 'family',    label: 'Kids',         color: '#C2457A', browse: true },
+  { key: 'classes',   label: 'Classes',      color: '#8A5A1F', browse: true },
+  { key: 'outdoors',  label: 'Outdoors',     color: '#2F7D4F', browse: true },
+  { key: 'gov',       label: 'Local gov’t',  color: '#6B7078', browse: false },
+]
+
+// "Live music" is a tag (events.tags = music) but is shown and filtered like
+// a category. On an event it replaces "Arts" (every live-music event is Arts).
+export const LIVE_MUSIC = { key: 'music', label: 'Live music', color: '#1B8A8A' } as const
+
+// CSS custom properties for the bulletin design, set on the page wrapper.
+export function bulletinCssVars(): Record<string, string> {
+  return {
+    '--paper': bulletin.paper, '--ink': bulletin.ink, '--ink-soft': bulletin.inkSoft,
+    '--body': bulletin.body, '--muted': bulletin.muted, '--rule': bulletin.rule,
+    '--rule-light': bulletin.ruleLight, '--border': bulletin.border,
+    '--border-search': bulletin.borderSearch, '--tint': bulletin.tint,
+    '--selected-tint': bulletin.selectedTint, '--green': bulletin.green,
+    '--logo-town': bulletin.logoTown, '--logo-stir': bulletin.logoStir,
+    '--amber': bulletin.amber, '--max-width': bulletin.maxWidth,
+  }
+}

@@ -42,7 +42,7 @@ Available categories (use the key values only):
 - arts (Arts & Performances — music, concerts, bands, live music, theater, theatre, dance performance, art, gallery, film, movies, opera, symphony, choir, singing, poetry, readings, comedy, improv, storytelling, crafts, painting, drawing, sculpture, photography)
 - food (Food, Drink & Social — dinner, lunch, brunch, wine, beer, cocktails, tasting, restaurant, food, cooking, baking, mixology, happy hour, social, networking, meetup, gathering)
 - community (Volunteer & Community — volunteer, cleanup, donation, fundraiser, charity, community service, activism, advocacy, neighborhood, civic, environmental, gardening, stewardship)
-- youth (Family & Youth — kids, children, toddler, baby, infant, family, storytime, youth, teen, teenager, after school, summer camp, field trip, playground)
+- family (Family & Youth — kids, children, toddler, baby, infant, family, storytime, youth, teen, teenager, after school, summer camp, field trip, playground)
 - classes (Classes & Lectures — class, workshop, seminar, lecture, course, lesson, training, tutorial, talk, presentation, panel, discussion, demonstration, learn, education, certification)
 - gov (Local Government — city council, town hall, planning commission, board meeting, government, public hearing, zoning, elections, vote, mayor, supervisor)
 
@@ -79,7 +79,7 @@ Rules:
 - keyword: any specific remaining search term not covered by cats/tags/dates (e.g. a specific band name, venue, or topic). Keep this SHORT — 1-3 words max. If the category mapping already covers the concept, leave keyword empty.
 - When in doubt about category, include it — it's better to show more results than none
 - If query mentions a specific named event or performer, put that name in keyword
-- "kids", "children", "toddler", "baby" -> add "family" tag AND "youth" category
+- "kids", "children", "toddler", "baby" -> add "family" tag AND "family" category
 - "free" -> add "free" tag
 - "music", "concert", "band", "live music", "singer", "musician", "orchestra", "symphony", "choir", "jazz", "opera", "acoustic" -> DO NOT set cats. Set tags = ["music"]. Set keyword = the most specific music term from the query (e.g. "music", "concert", "jazz", "band")
 - "hike", "hiking", "trail" -> "outdoors" category AND keyword = "hike" or "trail"
@@ -105,6 +105,11 @@ Rules:
     const raw = response.content[0].type === 'text' ? response.content[0].text : ''
     const cleaned = raw.replace(/```json\n?/g, '').replace(/```\n?/g, '').trim()
     const filters = JSON.parse(cleaned)
+    // Events store kids' events as 'family' (app/lib/categorize.ts). Map the
+    // old 'youth' key in case the model still returns it.
+    if (Array.isArray(filters.cats)) {
+      filters.cats = Array.from(new Set(filters.cats.map((c: string) => (c === 'youth' ? 'family' : c))))
+    }
 
     // Safety fallback — if cats/tags/keyword all empty and no dates, 
     // use the original query as keyword so text search still runs
