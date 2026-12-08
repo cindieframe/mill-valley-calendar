@@ -79,10 +79,6 @@ export default function EventRow({ ev, isOpen, showTown, onToggle, onAction }: {
               <span key={l.label} className={s.cat}><span className={s.dot} style={{ background: l.color }} aria-hidden="true" />{l.label}</span>
             ))}
           </span>
-          <span className={s.details}>
-            {isOpen ? 'Close' : 'Details'}
-            <svg className={isOpen ? s.chevOpen : ''} width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
-          </span>
         </span>
       </button>
 

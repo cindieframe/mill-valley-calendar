@@ -303,8 +303,8 @@ export const bulletin = {
   muted: '#6E695E',        // small labels (day above time, field labels) — 5.3:1 on white
   rule: '#D8D1C2',         // line under day headings, header line
   ruleLight: '#E3DCCB',    // lines between events
-  border: '#CFC7B5',       // button borders
-  borderSearch: '#B9B1A0', // search box border
+  border: '#D6D9D5',       // button borders
+  borderSearch: '#BFC3BE', // search box border
   tint: '#F2F7F3',         // opened event / hover background (pale green)
   selectedTint: '#E6F0E9', // selected category button (pale green)
   green: '#2E6B47',        // organization names, "Free"
