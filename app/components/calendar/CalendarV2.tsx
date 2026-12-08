@@ -392,10 +392,6 @@ export default function CalendarV2({ routeSuffix = '/preview' }: { routeSuffix?:
             </div>
             {searchActive && <button className={s.linkBtn} onClick={clearSearch}>Clear search</button>}
             {!searchActive && activeFilters > 0 && <button className={s.linkBtn} onClick={clearFilters}>Clear filters</button>}
-            <Link href="/volunteering" className={s.volunteer}>
-              <span className={s.volunteerLong}>Want to help out? <strong>See volunteer opportunities →</strong></span>
-              <strong className={s.volunteerShort}>Volunteer →</strong>
-            </Link>
           </div>
         </section>
 
@@ -420,6 +416,12 @@ export default function CalendarV2({ routeSuffix = '/preview' }: { routeSuffix?:
             </button>
           )}
 
+          {!loading && !noResults && (
+            <Link href="/volunteering" className={s.volunteer}>
+              Want to help out? <strong>See volunteer opportunities →</strong>
+            </Link>
+          )}
+
           {noResults && (
             <div className={s.empty}>
               No events match {searchActive ? 'your search' : 'these choices'} in {townName}.{' '}
@@ -427,6 +429,9 @@ export default function CalendarV2({ routeSuffix = '/preview' }: { routeSuffix?:
                 <button className={s.linkBtn} onClick={clearSearch}>Show all events</button>
               )}
               {!isMarin && <> or <Link href={`/marin${routeSuffix}`} style={{ fontWeight: 700 }}>look across all of Marin</Link>.</>}
+              <div style={{ marginTop: 12 }}>
+                Or lend a hand: <Link href="/volunteering" style={{ fontWeight: 700 }}>see volunteer opportunities →</Link>
+              </div>
             </div>
           )}
         </section>

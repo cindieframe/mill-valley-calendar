@@ -305,8 +305,8 @@ export const bulletin = {
   ruleLight: '#E3DCCB',    // lines between events
   border: '#CFC7B5',       // button borders
   borderSearch: '#B9B1A0', // search box border
-  tint: '#F4EFE3',         // opened event / hover background
-  selectedTint: '#F1ECE1', // selected category button
+  tint: '#F2F7F3',         // opened event / hover background (pale green)
+  selectedTint: '#E6F0E9', // selected category button (pale green)
   green: '#2E6B47',        // organization names, "Free"
   logoTown: '#1F4A33',     // "town" in logo
   logoStir: '#3A8A5C',     // "stir" in logo

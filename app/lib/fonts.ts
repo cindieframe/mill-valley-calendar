@@ -7,8 +7,10 @@ import { Public_Sans, Source_Serif_4 } from 'next/font/google'
 
 export const serif = Source_Serif_4({
   subsets: ['latin'],
-  weight: ['600', '700'],
+  // Load the variable font (no fixed weights) so the optical-size axis is kept:
+  // big headings use the finer "display" shapes instead of chunky text shapes.
   style: ['normal', 'italic'],
+  axes: ['opsz'],
   variable: '--font-serif',
   display: 'swap',
 })
