@@ -171,6 +171,13 @@ export type ImportFeedResult = { status: number; body: any }
 
 // Shape a result like NextResponse.json(body, { status }) without depending on
 // Next — the route turns it into a response; sync-feeds reads it directly.
+/** True when `saved` is a cut-short copy of `full`: a non-empty, shorter start of it. */
+export function isTruncatedVersion(saved: string | null | undefined, full: string): boolean {
+  const norm = (t: string) => t.replace(/[•\s]+/g, ' ').trim()
+  const a = norm(saved || ''), b = norm(full)
+  return a.length > 0 && a.length < b.length && b.startsWith(a)
+}
+
 function respond(body: any, init?: { status?: number }): ImportFeedResult {
   return { status: init?.status ?? 200, body }
 }
@@ -336,7 +343,7 @@ export async function importFeed(params: { feedUrl: string; organization: string
         if (ev.uid) {
           const { data: existingEvent } = await supabase
             .from('events')
-            .select('id, date, time, end_time, status, feed_id, status_before_removal')
+            .select('id, date, time, end_time, status, feed_id, status_before_removal, description')
             .eq('ical_uid', ev.uid)
             .limit(1)
 
@@ -368,6 +375,13 @@ export async function importFeed(params: { feedUrl: string; organization: string
             // Link events imported before feed_id existed (never re-link another feed's event)
             if (current.feed_id == null && feedId != null) {
               await supabase.from('events').update({ feed_id: feedId }).eq('id', current.id)
+            }
+            // Repair descriptions that were saved cut short (an older importer didn't
+            // join folded iCal lines, so only the first line was kept). Only when the
+            // saved text is the start of the feed's text — an admin edit never matches,
+            // so edits are still never overwritten.
+            if (ev.description && isTruncatedVersion(current.description, ev.description)) {
+              await supabase.from('events').update({ description: ev.description }).eq('id', current.id)
             }
             const scheduleChanged =
               current.date !== ev.dateStr ||
