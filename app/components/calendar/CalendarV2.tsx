@@ -23,6 +23,7 @@ import BulletinHeader from './BulletinHeader'
 import EventRow from './EventRow'
 import PickDates from './PickDates'
 import TownMenu from './TownMenu'
+import TownArt from './TownArt'
 import { type CalEvent, dayHeading, daysAhead, hasEnded, hasMusic, isFree, normalizeCat, rangeLabel } from './display'
 import s from './calendar.module.css'
 
@@ -290,7 +291,7 @@ export default function CalendarV2({ routeSuffix = '/preview' }: { routeSuffix?:
     mq.addEventListener('change', update)
     return () => mq.removeEventListener('change', update)
   }, [])
-  const searchPlaceholder = narrow ? 'Search or ask: “music tonight”' : 'Search, or ask: “free things for kids this weekend”'
+  const searchPlaceholder = narrow ? 'Search “live music”' : 'Search, or ask: “free things for kids this weekend”'
 
   // ── Text ──
   const n = filtered.length
@@ -317,6 +318,7 @@ export default function CalendarV2({ routeSuffix = '/preview' }: { routeSuffix?:
 
       <main className={s.wrap}>
         <section className={s.masthead}>
+          <TownArt townSlug={townSlug} />
           <div className={s.townRow}>
             <h1 className={s.townName}>{townName}</h1>
             <div className={s.townMenuWrap}>

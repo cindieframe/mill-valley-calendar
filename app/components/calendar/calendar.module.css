@@ -24,6 +24,7 @@
 
 /* ── Masthead ── */
 .masthead { padding-top: 24px; }
+.townArt { display: block; width: 100%; height: 60px; margin-bottom: 2px; }
 .townRow { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; padding-bottom: 16px; border-bottom: 4px double var(--ink); }
 .townName { margin: 0; font: 600 44px/1.05 var(--font-serif, Georgia), Georgia, serif; letter-spacing: -0.6px; }
 .changeTown { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 16px; border: 2px solid var(--ink); border-radius: 6px; background: var(--paper); color: var(--ink); font-weight: 700; font-size: 15px; cursor: pointer; }
@@ -169,6 +170,7 @@
   .phoneMenu a { padding: 12px 0; font-size: 16px; text-decoration: none; border-bottom: 1px solid var(--rule-light); }
   .phoneMenu a:last-child { border-bottom: 0; }
   .masthead { padding-top: 14px; }
+  .townArt { height: 44px; }
   .townRow { justify-content: space-between; gap: 10px; padding-bottom: 12px; }
   .townMenu { left: auto; right: 0; }
   .townName { font-size: 30px; }
