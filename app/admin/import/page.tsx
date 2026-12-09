@@ -600,7 +600,15 @@ export default function ImportPage() {
                   <strong>{icalResult.imported}</strong> events imported &nbsp;·&nbsp;
                   <strong>{icalResult.skipped}</strong> skipped &nbsp;·&nbsp;
                   <strong>{icalResult.total}</strong> total in {icalResult.source === 'file' ? 'file' : 'feed'}
+                  {icalResult.descriptionsFixed > 0 && <> &nbsp;·&nbsp; <strong>{icalResult.descriptionsFixed}</strong> cut-off descriptions fixed</>}
                 </div>
+                {icalResult.descriptionMismatch && (
+                  <div style={{ background: '#fffbeb', border: '1px solid #fcd34d', borderRadius: '8px', padding: '10px 14px', marginBottom: '12px', fontSize: '12px', color: '#78350f' }}>
+                    <div style={{ fontWeight: 700, marginBottom: '4px' }}>A saved description is shorter than the feed’s and wasn’t updated: {icalResult.descriptionMismatch.title}</div>
+                    <div><strong>Saved:</strong> {icalResult.descriptionMismatch.saved}</div>
+                    <div><strong>Feed:</strong> {icalResult.descriptionMismatch.feed}</div>
+                  </div>
+                )}
                 {icalResult.results?.map((r: any, i: number) => (
                   <div key={i} style={{ background: 'white', borderRadius: '8px', padding: '10px 14px', marginBottom: '6px', fontSize: '12px' }}>
                     <div style={{ fontWeight: 700, color: '#1f2937', marginBottom: '2px' }}>{r.title}</div>

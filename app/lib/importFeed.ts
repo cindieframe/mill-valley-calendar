@@ -333,6 +333,10 @@ export async function importFeed(params: { feedUrl: string; organization: string
     let skipped = 0
     let updated = 0
     let restored = 0
+    let descriptionsFixed = 0
+    // First saved description that is shorter than the feed's but NOT its start —
+    // reported so a mismatch (e.g. text cleaned differently) is visible, not silent.
+    let descriptionMismatch: { title: string; saved: string; feed: string } | null = null
     const results = []
 
     for (const ev of events) {
@@ -381,7 +385,11 @@ export async function importFeed(params: { feedUrl: string; organization: string
             // saved text is the start of the feed's text — an admin edit never matches,
             // so edits are still never overwritten.
             if (ev.description && isTruncatedVersion(current.description, ev.description)) {
-              await supabase.from('events').update({ description: ev.description }).eq('id', current.id)
+              const { error: descError } = await supabase.from('events').update({ description: ev.description }).eq('id', current.id)
+              if (!descError) descriptionsFixed++
+            } else if (!descriptionMismatch && ev.description && current.description &&
+                       current.description.length < ev.description.length * 0.6) {
+              descriptionMismatch = { title: ev.summary, saved: current.description.slice(0, 160), feed: ev.description.slice(0, 160) }
             }
             const scheduleChanged =
               current.date !== ev.dateStr ||
@@ -543,6 +551,8 @@ export async function importFeed(params: { feedUrl: string; organization: string
       town,
       hidden,
       restored,
+      descriptionsFixed,
+      descriptionMismatch,
     })
   } catch (error) {
     console.error('Import error:', error)
