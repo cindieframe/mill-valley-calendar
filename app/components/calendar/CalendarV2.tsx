@@ -421,9 +421,6 @@ export default function CalendarV2({ routeSuffix = '/preview' }: { routeSuffix?:
               <strong className={s.endTitle}>Know something we’re missing?</strong>
               Concerts, club meetings, story times — if it’s happening in {townName}, it belongs here.{' '}
               <Link href="/post-event" className={s.endLink} onClick={() => t('post_event_clicked', { source: 'end_of_list' })}>Add an event →</Link>
-              <div className={s.endVolunteer}>
-                Want to help out? <Link href="/volunteering" className={s.endLink}>See volunteer opportunities →</Link>
-              </div>
             </div>
           )}
 
@@ -434,9 +431,6 @@ export default function CalendarV2({ routeSuffix = '/preview' }: { routeSuffix?:
                 <button className={s.linkBtn} onClick={clearSearch}>Show all events</button>
               )}
               {!isMarin && <> or <Link href={`/marin${routeSuffix}`} style={{ fontWeight: 700 }}>look across all of Marin</Link>.</>}
-              <div style={{ marginTop: 12 }}>
-                Or lend a hand: <Link href="/volunteering" style={{ fontWeight: 700 }}>see volunteer opportunities →</Link>
-              </div>
             </div>
           )}
         </section>
