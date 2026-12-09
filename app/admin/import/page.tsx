@@ -602,6 +602,19 @@ export default function ImportPage() {
                   <strong>{icalResult.total}</strong> total in {icalResult.source === 'file' ? 'file' : 'feed'}
                   {icalResult.descriptionsFixed > 0 && <> &nbsp;·&nbsp; <strong>{icalResult.descriptionsFixed}</strong> cut-off descriptions fixed</>}
                 </div>
+                {icalResult.descriptionSamples?.length > 0 && (
+                  <details style={{ background: 'white', border: '1px solid #d1d5db', borderRadius: '8px', padding: '10px 14px', marginBottom: '12px', fontSize: '12px', color: '#374151' }}>
+                    <summary style={{ fontWeight: 700, cursor: 'pointer' }}>Descriptions that look cut off ({icalResult.descriptionSamples.length})</summary>
+                    {icalResult.descriptionSamples.map((d: any, i: number) => (
+                      <div key={i} style={{ marginTop: '10px', paddingTop: '10px', borderTop: '1px solid #e5e7eb', wordBreak: 'break-word' }}>
+                        <div style={{ fontWeight: 700 }}>{d.title} <span style={{ fontWeight: 400, color: '#6b7280' }}>(matched by {d.matchedBy})</span></div>
+                        <div><strong>Saved:</strong> {d.saved}</div>
+                        <div><strong>Feed (cleaned):</strong> {d.feed}</div>
+                        <div><strong>Feed (raw):</strong> <code>{d.raw}</code></div>
+                      </div>
+                    ))}
+                  </details>
+                )}
                 {icalResult.descriptionMismatch && (
                   <div style={{ background: '#fffbeb', border: '1px solid #fcd34d', borderRadius: '8px', padding: '10px 14px', marginBottom: '12px', fontSize: '12px', color: '#78350f' }}>
                     <div style={{ fontWeight: 700, marginBottom: '4px' }}>A saved description is shorter than the feed’s and wasn’t updated: {icalResult.descriptionMismatch.title}</div>

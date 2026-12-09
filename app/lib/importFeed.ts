@@ -159,7 +159,7 @@ function parseICal(text: string) {
 
     if (dateStr < todayPT()) continue
 
-    events.push({ summary, description, location, dateStr, timeStr, endTimeStr, url, image, uid })
+    events.push({ summary, description, rawDescription: get('DESCRIPTION').slice(0, 300), location, dateStr, timeStr, endTimeStr, url, image, uid })
   }
 
   events.sort((a, b) => new Date(a.dateStr).getTime() - new Date(b.dateStr).getTime())
@@ -337,6 +337,15 @@ export async function importFeed(params: { feedUrl: string; organization: string
     // First saved description that is shorter than the feed's but NOT its start —
     // reported so a mismatch (e.g. text cleaned differently) is visible, not silent.
     let descriptionMismatch: { title: string; saved: string; feed: string } | null = null
+    // Diagnostics: up to 3 saved descriptions that look cut off (no ending punctuation),
+    // with what the feed sends, so a short description can be traced to its cause.
+    const descriptionSamples: { title: string; matchedBy: string; saved: string; feed: string; raw: string }[] = []
+    const looksCut = (t: string | null | undefined) => !!t && !/[.!?)"”’…:]\s*$/.test(t.trim())
+    const sample = (ev: any, matchedBy: string, saved: string | null) => {
+      if (descriptionSamples.length < 3 && looksCut(saved)) {
+        descriptionSamples.push({ title: ev.summary, matchedBy, saved: (saved || '').slice(0, 200), feed: (ev.description || '').slice(0, 200), raw: ev.rawDescription || '' })
+      }
+    }
     const results = []
 
     for (const ev of events) {
@@ -384,6 +393,7 @@ export async function importFeed(params: { feedUrl: string; organization: string
             // join folded iCal lines, so only the first line was kept). Only when the
             // saved text is the start of the feed's text — an admin edit never matches,
             // so edits are still never overwritten.
+            sample(ev, 'source id', current.description)
             if (ev.description && isTruncatedVersion(current.description, ev.description)) {
               const { error: descError } = await supabase.from('events').update({ description: ev.description }).eq('id', current.id)
               if (!descError) descriptionsFixed++
@@ -412,7 +422,7 @@ export async function importFeed(params: { feedUrl: string; organization: string
 
         const { data: existingEvents } = await supabase
           .from('events')
-          .select('id, ical_uid')
+          .select('id, ical_uid, description')
           .eq('title', ev.summary)
           .eq('date', ev.dateStr)
           .limit(1)
@@ -421,6 +431,11 @@ export async function importFeed(params: { feedUrl: string; organization: string
           // Event imported earlier without a source ID (e.g. the old Squarespace
           // importer) — attach the ID so future schedule changes sync to it.
           const match = existingEvents[0]
+          sample(ev, 'title + date', match.description)
+          if (ev.description && isTruncatedVersion(match.description, ev.description)) {
+            const { error: descError } = await supabase.from('events').update({ description: ev.description }).eq('id', match.id)
+            if (!descError) descriptionsFixed++
+          }
           if (isSquarespace && !match.ical_uid && ev.uid?.startsWith(SQUARESPACE_UID_PREFIX)) {
             await supabase.from('events').update({ ical_uid: ev.uid }).eq('id', match.id)
           }
@@ -553,6 +568,7 @@ export async function importFeed(params: { feedUrl: string; organization: string
       restored,
       descriptionsFixed,
       descriptionMismatch,
+      descriptionSamples,
     })
   } catch (error) {
     console.error('Import error:', error)
