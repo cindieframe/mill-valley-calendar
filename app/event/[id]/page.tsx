@@ -48,7 +48,7 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
     .eq('id', id)
     .single()
 
-  if (!ev) return { title: 'Event Not Found' }
+  if (!ev || ev.status !== 'approved') return { title: 'Event Not Found' }
 
   const date = new Date(ev.date + 'T12:00:00').toLocaleDateString('en-US', {
     weekday: 'long', month: 'long', day: 'numeric', year: 'numeric'
@@ -81,7 +81,8 @@ export default async function EventPage({ params }: { params: Promise<{ id: stri
     .eq('id', id)
     .single()
 
-  if (!ev) notFound()
+  // Only approved events are public; pending, rejected and hidden ones 404.
+  if (!ev || ev.status !== 'approved') notFound()
 
   const cats = ev.category
     ? ev.category.split(',').map((c: string) => c.trim())
@@ -92,6 +93,17 @@ export default async function EventPage({ params }: { params: Promise<{ id: stri
   const orgSlug = ev.organization?.toLowerCase().replace(/ /g, '-')
   const tags = ev.tags ? ev.tags.split(',').map((t: string) => t.trim()) : []
   const timing = getEventTiming(ev)
+  const sourceUrl = typeof ev.website === 'string' && /^https?:\/\//i.test(ev.website) ? ev.website : ''
+  const isFreeEvent = tags.includes('free') || /^\s*free\b/i.test(ev.cost || '')
+  const eventStatus = /\b(cancel+ed)\b/i.test(ev.title) ? 'https://schema.org/EventCancelled'
+    : /\bpostponed\b/i.test(ev.title) ? 'https://schema.org/EventPostponed'
+    : 'https://schema.org/EventScheduled'
+  const shortDatePT = (iso: string) => new Date(iso).toLocaleDateString('en-US', { timeZone: 'America/Los_Angeles', month: 'short', day: 'numeric', year: 'numeric' })
+  // "Last verified": when the organizer's own calendar last listed it (feed events),
+  // otherwise when it was posted to Townstir.
+  const verifiedNote = ev.last_verified_at
+    ? `Checked against ${ev.organization || 'the organizer'}’s calendar on ${shortDatePT(ev.last_verified_at)}.`
+    : ev.created_at ? `Posted to Townstir on ${shortDatePT(ev.created_at)}.` : ''
   const townLabel = ev.town ? `${ev.town}, CA` : 'Marin County, CA'
 
   const infoCell = (label: string, value: string, sub?: string) => (
@@ -127,7 +139,13 @@ export default async function EventPage({ params }: { params: Promise<{ id: stri
       "name": ev.organization
     },
     "url": `https://www.townstir.com/event/${ev.id}`,
-    "eventStatus": "https://schema.org/EventScheduled",
+    ...(sourceUrl ? { "sameAs": sourceUrl } : {}),
+    ...(ev.image_url ? { "image": [ev.image_url] } : {}),
+    ...(isFreeEvent ? {
+      "isAccessibleForFree": true,
+      "offers": { "@type": "Offer", "price": 0, "priceCurrency": "USD", "url": sourceUrl || `https://www.townstir.com/event/${ev.id}` },
+    } : {}),
+    "eventStatus": eventStatus,
     "eventAttendanceMode": ev.meeting_link
       ? "https://schema.org/OnlineEventAttendanceMode"
       : "https://schema.org/OfflineEventAttendanceMode"
@@ -224,7 +242,7 @@ export default async function EventPage({ params }: { params: Promise<{ id: stri
                   <div style={{ fontSize: '10px', fontWeight: 600, color: '#aaa', textTransform: 'uppercase', letterSpacing: '0.6px', marginBottom: '4px' }}>Cost</div>
                   <a href={ev.website} target="_blank" rel="noopener noreferrer"
                     style={{ fontSize: '14px', fontWeight: 600, color: '#3a7d44', textDecoration: 'none' }}>
-                    Visit website →
+                    See the organizer’s listing →
                   </a>
                 </div>
               ) : infoCell('Cost', 'See organizer')}
@@ -252,6 +270,21 @@ export default async function EventPage({ params }: { params: Promise<{ id: stri
   </div>
 )}
           
+
+          {(sourceUrl || verifiedNote) && (
+            <div style={{ borderTop: '1px solid #e8eaed', paddingTop: '14px', marginBottom: '20px', fontSize: '14px', color: '#4b5563', lineHeight: 1.6 }}>
+              {sourceUrl && (
+                <div>
+                  <a href={sourceUrl} target="_blank" rel="noopener noreferrer"
+                    style={{ fontWeight: 700, color: '#2E6B47', textDecoration: 'underline', textUnderlineOffset: '3px' }}>
+                    See the original listing{ev.organization ? ` from ${ev.organization}` : ''} →
+                  </a>
+                  <div style={{ fontSize: '13px', color: '#6b7280' }}>Check there for the final time, price and registration.</div>
+                </div>
+              )}
+              {verifiedNote && <div style={{ fontSize: '13px', color: '#6b7280', marginTop: sourceUrl ? '8px' : 0 }}>{verifiedNote}</div>}
+            </div>
+          )}
 
           {tags.length > 0 && (
             <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>

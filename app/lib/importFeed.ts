@@ -514,6 +514,16 @@ export async function importFeed(params: { feedUrl: string; organization: string
       }
     }
 
+    // "Last verified": stamp every event this feed still lists (new or existing) with
+    // the time we saw it in the organizer's calendar. Batched by source ID. If the
+    // last_verified_at column hasn't been added yet, the update just fails quietly.
+    {
+      const uids = [...new Set(events.map((e: any) => e.uid).filter(Boolean))] as string[]
+      for (let i = 0; i < uids.length; i += 200) {
+        await supabase.from('events').update({ last_verified_at: now }).in('ical_uid', uids.slice(i, i + 200))
+      }
+    }
+
     // Removed by source: upcoming events from this feed that are no longer in it.
     // They're hidden (unpublished) and listed in the Moderation Queue for review.
     // Safeguards: needs a non-empty feed; only dates the feed still covers;
