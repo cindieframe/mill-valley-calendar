@@ -281,11 +281,23 @@ export default function CalendarV2({ routeSuffix = '/preview' }: { routeSuffix?:
     }
   }
 
+  // Shorter search example on phones so the placeholder isn't cut off.
+  const [narrow, setNarrow] = useState(false)
+  useEffect(() => {
+    const mq = window.matchMedia('(max-width: 720px)')
+    const update = () => setNarrow(mq.matches)
+    update()
+    mq.addEventListener('change', update)
+    return () => mq.removeEventListener('change', update)
+  }, [])
+  const searchPlaceholder = narrow ? 'Search or ask: “music tonight”' : 'Search, or ask: “free things for kids this weekend”'
+
   // ── Text ──
   const n = filtered.length
   const nEvents = `${n} ${n === 1 ? 'event' : 'events'}`
+  const nThings = `${n} ${n === 1 ? 'thing' : 'things'} to do`
   const scope = view === 'today' ? 'today' : view === 'weekend' ? 'this weekend'
-    : view === 'pick' && from ? `on ${rangeLabel(from, to)}` : 'coming up'
+    : view === 'pick' && from ? `on ${rangeLabel(from, to)}` : 'in the next few weeks'
   const whatLabel = (k: string) => (k === 'music' ? LIVE_MUSIC.label : EVENT_CATEGORIES.find(c => c.key === k)?.label || k)
 
   const tabs: { v: View; long: React.ReactNode; short: string }[] = [
@@ -320,7 +332,7 @@ export default function CalendarV2({ routeSuffix = '/preview' }: { routeSuffix?:
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#5E5A50" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></svg>
             <label htmlFor="cal-search" className={s.srOnly}>Search events</label>
             <input id="cal-search" value={search} onChange={e => { setSearch(e.target.value); if (ai) setAi(null) }}
-              placeholder="Search, or ask: “free things for kids this weekend”" autoComplete="off" />
+              placeholder={searchPlaceholder} autoComplete="off" />
             {searchActive && <button type="button" className={s.iconBtn} onClick={clearSearch} aria-label="Clear search">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
             </button>}
@@ -374,7 +386,7 @@ export default function CalendarV2({ routeSuffix = '/preview' }: { routeSuffix?:
             <div>
               {loading ? 'Loading events…' : searchActive
                 ? <><strong>{nEvents}</strong> {ai?.keyword || search ? <>for “{ai?.keyword || search}”</> : 'match your search'}</>
-                : <><strong>{nEvents}</strong> {scope}</>}
+                : <><strong>{nThings}</strong> {scope}</>}
             </div>
             {searchActive && <button className={s.linkBtn} onClick={clearSearch}>Clear search</button>}
             {!searchActive && activeFilters > 0 && <button className={s.linkBtn} onClick={clearFilters}>Clear filters</button>}
@@ -403,9 +415,14 @@ export default function CalendarV2({ routeSuffix = '/preview' }: { routeSuffix?:
           )}
 
           {!loading && !noResults && (
-            <Link href="/volunteering" className={s.volunteer}>
-              Want to help out? <strong>See volunteer opportunities →</strong>
-            </Link>
+            <div className={s.endNote}>
+              <strong className={s.endTitle}>Know something we’re missing?</strong>
+              Concerts, club meetings, story times — if it’s happening in {townName}, it belongs here.{' '}
+              <Link href="/post-event" className={s.endLink} onClick={() => t('post_event_clicked', { source: 'end_of_list' })}>Add an event →</Link>
+              <div className={s.endVolunteer}>
+                Want to help out? <Link href="/volunteering" className={s.endLink}>See volunteer opportunities →</Link>
+              </div>
+            </div>
           )}
 
           {noResults && (

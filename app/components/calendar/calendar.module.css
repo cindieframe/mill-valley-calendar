@@ -95,8 +95,11 @@
 .countRow { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 20px; row-gap: 4px; margin-top: 18px; font-size: 15px; color: var(--ink-soft); }
 .countRow strong { color: var(--ink); }
 .linkBtn { min-height: 36px; border: 0; background: transparent; font-weight: 600; font-size: 15px; color: var(--ink); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; padding: 0; }
-.volunteer { display: block; margin-top: 28px; padding: 18px 20px; border: 1px solid var(--rule-light); border-radius: 8px; background: var(--tint); font-size: 16px; color: var(--ink-soft); text-decoration: none; }
-.volunteer strong { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
+/* End of the list: ask for missing events, then volunteering. */
+.endNote { margin-top: 28px; padding: 18px 20px; border-radius: 12px; background: var(--tint); font-size: 16px; line-height: 1.55; color: var(--ink-soft); }
+.endTitle { display: block; margin-bottom: 2px; font: 600 19px/1.3 var(--font-serif, Georgia), Georgia, serif; color: var(--ink); }
+.endLink { font-weight: 700; color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
+.endVolunteer { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--rule-light); font-size: 15px; }
 
 /* ── List ── */
 .list { padding-bottom: 64px; }
