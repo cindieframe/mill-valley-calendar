@@ -142,7 +142,6 @@
 
 .showMore { margin-top: 20px; width: 100%; min-height: 52px; border: 1.5px solid var(--ink); border-radius: 6px; background: transparent; font-size: 16px; font-weight: 600; color: var(--ink); cursor: pointer; }
 .empty { margin: 24px 0; padding: 20px; border: 1.5px dashed var(--border); border-radius: 10px; font-size: 16px; line-height: 1.55; }
-.loading { padding: 40px 0; font-size: 16px; color: var(--muted); }
 
 /* ── Phone filter sheet ── */
 .scrim { position: fixed; inset: 0; z-index: 200; background: rgba(28,27,24,.45); }

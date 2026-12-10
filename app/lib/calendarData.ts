@@ -1,0 +1,96 @@
+// app/lib/calendarData.ts
+// Server-side data for the town calendar pages (/[town], /[town]/today,
+// /[town]/this-weekend). These pages are rendered on the server and cached by
+// Vercel (see `revalidate` in each page), so visitors and crawlers get the
+// events in the first HTML instead of waiting for the browser to fetch them.
+//
+// Uses the public anon key: RLS only lets it read approved events.
+// Errors are thrown on purpose: when a cached page is being refreshed and
+// Supabase fails, Next keeps serving the last good page instead of caching
+// an empty calendar.
+
+import { createClient } from '@supabase/supabase-js'
+import { shapeEvents } from '../events'
+import { todayPT } from './dates'
+import type { CalEvent } from '../components/calendar/display'
+
+const supabase = createClient(
+  process.env.NEXT_PUBLIC_SUPABASE_URL!,
+  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+  { auth: { persistSession: false, autoRefreshToken: false } },
+)
+
+/** Only the columns the calendar shows or filters on — keeps the page small. */
+const CAL_COLUMNS = 'id, title, date, time, end_time, location, address, organization, description, cost, website, town, tags, category'
+
+/** Supabase returns at most 1000 rows per request; page through larger results. */
+const PAGE = 1000
+
+export type Town = { slug: string; name: string; county?: string | null }
+export type CalendarPlace = { slug: string; name: string; isCounty: boolean; towns: Town[] }
+
+/** County-wide pages. Only Marin so far (keep in sync with TownMenu COUNTY_PAGES). */
+const COUNTIES: Record<string, { name: string; county: string }> = {
+  marin: { name: 'Marin County', county: 'Marin' },
+}
+
+/** Active towns for the "Change town" menu. */
+export async function getActiveTowns(): Promise<Town[]> {
+  const { data, error } = await supabase.from('towns').select('slug, name, county').eq('active', true).order('name')
+  if (error) throw new Error(`towns: ${error.message}`)
+  return (data || []) as Town[]
+}
+
+/**
+ * The town (or county) a calendar URL is for, or null if there is no such
+ * place. Inactive towns still have a page (they're just not in the menu),
+ * matching how the calendar has always behaved for hidden towns.
+ */
+export async function getPlace(slug: string): Promise<CalendarPlace | null> {
+  const key = slug.toLowerCase()
+  const county = COUNTIES[key]
+  if (county) {
+    const { data, error } = await supabase.from('towns').select('slug, name, county').eq('county', county.county)
+    if (error) throw new Error(`county towns: ${error.message}`)
+    return { slug: key, name: county.name, isCounty: true, towns: (data || []) as Town[] }
+  }
+  const { data, error } = await supabase.from('towns').select('slug, name, county').eq('slug', key).maybeSingle()
+  if (error) throw new Error(`town: ${error.message}`)
+  if (!data) return null
+  return { slug: key, name: data.name, isCounty: false, towns: [data as Town] }
+}
+
+/** Every slug that has a calendar page — pre-built at deploy time. */
+export async function getAllPlaceSlugs(): Promise<string[]> {
+  const { data, error } = await supabase.from('towns').select('slug')
+  if (error) throw new Error(`town slugs: ${error.message}`)
+  return [...Object.keys(COUNTIES), ...(data || []).map(t => t.slug as string).filter(Boolean)]
+}
+
+/**
+ * Approved events from today (Pacific) on, for one town or every town in a
+ * county. Events are stored with the town's name ("Mill Valley") or its slug
+ * ("mill-valley"), so both are matched. fetchedAt = when they were loaded.
+ */
+export async function getCalendarEvents(place: CalendarPlace): Promise<{ events: CalEvent[]; fetchedAt: number }> {
+  const fetchedAt = Date.now()
+  const orParts = place.towns.flatMap(t => [`town.ilike.${t.name}`, `town.ilike.${t.slug}`]).join(',')
+  if (!orParts) return { events: [], fetchedAt }
+  const today = todayPT(new Date(fetchedAt))
+  const rows: CalEvent[] = []
+  for (let from = 0; ; from += PAGE) {
+    const { data, error } = await supabase
+      .from('events')
+      .select(CAL_COLUMNS)
+      .eq('status', 'approved')
+      .or(orParts)
+      .gte('date', today)
+      .order('date', { ascending: true })
+      .order('id', { ascending: true })   // stable order so pages don't overlap
+      .range(from, from + PAGE - 1)
+    if (error) throw new Error(`events: ${error.message}`)
+    rows.push(...((data || []) as unknown as CalEvent[]))
+    if (!data || data.length < PAGE) break
+  }
+  return { events: shapeEvents(rows), fetchedAt }
+}

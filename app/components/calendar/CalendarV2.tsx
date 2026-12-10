@@ -1,20 +1,20 @@
 'use client'
 
 // app/components/calendar/CalendarV2.tsx
-// The "town bulletin" calendar (redesign, Dec 2026). Shown at
-// /[town]/preview while it's compared with the current calendar
-// (app/[town]/page.tsx). To switch over, render <CalendarV2 routeSuffix="" />
-// from app/[town]/page.tsx and delete the old page code.
+// The "town bulletin" calendar (redesign, Dec 2026), used by /[town],
+// /[town]/today and /[town]/this-weekend.
 //
-// Data: getEvents() (app/events.ts) — approved events from today on.
-// Every analytics event from here carries design: 'v2' so the two designs
-// can be compared in PostHog.
+// Data comes from the server (app/lib/calendarData.ts via app/[town]/calendarPage.tsx),
+// so the first HTML already has the events. The first render uses the server's
+// clock (renderedAt) so it matches the server HTML exactly; right after it
+// loads, the browser switches to its own clock and drops anything that has
+// ended since the cached page was made.
+// Every analytics event from here carries design: 'v2' (kept so PostHog
+// history stays comparable with the old design).
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
-import { useParams, useRouter, useSearchParams } from 'next/navigation'
-import { getEvents } from '../../events'
-import { supabase } from '../../supabase'
+import { useRouter } from 'next/navigation'
 import { todayPT, addDays, dayOfWeek } from '../../lib/dates'
 import { track, type AnalyticsEvent } from '../../lib/analytics'
 import { bulletinCssVars, EVENT_CATEGORIES, LIVE_MUSIC } from '../../lib/tokens'
@@ -24,12 +24,12 @@ import EventRow from './EventRow'
 import PickDates from './PickDates'
 import TownMenu from './TownMenu'
 import TownArt from './TownArt'
+import type { Town } from '../../lib/calendarData'
 import { type CalEvent, dayHeading, daysAhead, hasEnded, hasMusic, isFree, normalizeCat, rangeLabel } from './display'
 import s from './calendar.module.css'
 
-type View = 'all' | 'today' | 'weekend' | 'pick'
+export type View = 'all' | 'today' | 'weekend' | 'pick'
 type AiFilters = { cats?: string[]; tags?: string[]; dateFrom?: string | null; dateTo?: string | null; keyword?: string }
-type Town = { slug: string; name: string; county?: string | null }
 type Saved = { town: string; view: View; from: string | null; to: string | null; what: string[]; free: boolean; search: string; ai: AiFilters | null; back: boolean }
 
 const PAGE_SIZE = 40
@@ -43,7 +43,6 @@ function weekend(today: string): [string, string] {
   const sat = addDays(today, day === 0 ? -1 : (6 - day + 7) % 7)
   return [sat, addDays(sat, 1)]
 }
-const titleCase = (slug: string) => slug.split('-').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ')
 const load = (): Saved | null => { try { return JSON.parse(sessionStorage.getItem(STORE_KEY) || 'null') } catch { return null } }
 const save = (v: Saved) => { try { sessionStorage.setItem(STORE_KEY, JSON.stringify(v)) } catch { /* private mode */ } }
 
@@ -54,18 +53,27 @@ function speechCtor(): SpeechCtor | null {
   return w.SpeechRecognition || w.webkitSpeechRecognition || null
 }
 
-export default function CalendarV2({ routeSuffix = '/preview' }: { routeSuffix?: string }) {
-  const router = useRouter()
-  const params = useParams()
-  const searchParams = useSearchParams()
-  const townSlug = ((params?.town as string) || 'mill-valley').toLowerCase()
-  const isMarin = townSlug === 'marin'
+/** URL for each date view, so Today / This weekend can be shared and found by search. */
+const viewPath = (town: string, v: View) =>
+  v === 'today' ? `/${town}/today` : v === 'weekend' ? `/${town}/this-weekend` : `/${town}`
 
-  const [events, setEvents] = useState<CalEvent[]>([])
-  const [loading, setLoading] = useState(true)
-  const [towns, setTowns] = useState<Town[]>([])
+type Props = {
+  townSlug: string
+  townName: string
+  isCounty: boolean          // county-wide page (e.g. Marin): shows each event's town
+  events: CalEvent[]
+  towns: Town[]              // active towns, for "Change town"
+  renderedAt: number         // server time (ms) the page was made
+  initialView?: View
+}
+
+export default function CalendarV2({ townSlug, townName, isCounty, events, towns, renderedAt, initialView = 'all' }: Props) {
+  const router = useRouter()
+  const isMarin = isCounty
+
+  const [now, setNow] = useState(() => new Date(renderedAt))
   const [ready, setReady] = useState(false)           // URL params / saved filters applied
-  const [view, setView] = useState<View>('all')
+  const [view, setView] = useState<View>(initialView)
   const [from, setFrom] = useState<string | null>(null)
   const [to, setTo] = useState<string | null>(null)
   const [what, setWhat] = useState<string[]>([])      // category keys and/or 'music'
@@ -81,7 +89,7 @@ export default function CalendarV2({ routeSuffix = '/preview' }: { routeSuffix?:
   const [pickOpen, setPickOpen] = useState(false)
   const [sheetOpen, setSheetOpen] = useState(false)
 
-  const today = todayPT()
+  const today = todayPT(now)
   const [sat, sun] = weekend(today)
 
   const t = useCallback((name: AnalyticsEvent, props: Record<string, unknown> = {}) =>
@@ -89,8 +97,12 @@ export default function CalendarV2({ routeSuffix = '/preview' }: { routeSuffix?:
 
   // ── Startup: sign-in links, homepage search params, or saved filters ──
   useEffect(() => {
+    setNow(new Date())   // switch from the server's clock to the visitor's
     if (window.location.hash?.includes('access_token')) { router.push('/auth/confirm' + window.location.hash); return }
-    const p = (k: string) => searchParams.get(k)
+    // Read the query string directly: useSearchParams() would stop Next from
+    // putting the calendar in the server HTML.
+    const query = new URLSearchParams(window.location.search)
+    const p = (k: string) => query.get(k)
     if (p('search') || p('cats') || p('tags') || p('dateFrom') || p('keyword')) {
       if (p('search')) setSearch(p('search') || '')
       applyAi({
@@ -114,22 +126,22 @@ export default function CalendarV2({ routeSuffix = '/preview' }: { routeSuffix?:
     if (ready) save({ town: townSlug, view, from, to, what, free, search, ai, back: false })
   }, [ready, townSlug, view, from, to, what, free, search, ai])
 
+  // Keep the address in step with the date view (no reload), e.g. Today → /mill-valley/today.
   useEffect(() => {
-    getEvents(townSlug).then(data => { setEvents(data as CalEvent[]); setLoading(false) })
-    supabase.from('towns').select('slug, name, county').eq('active', true).order('name')
-      .then(({ data }) => setTowns((data || []) as Town[]))
-  }, [townSlug])
+    if (!ready) return
+    const path = viewPath(townSlug, view)
+    if (window.location.pathname !== path) window.history.replaceState(null, '', path)
+  }, [ready, townSlug, view])
 
   // New filters: start from the top of the list again.
   useEffect(() => { setLimit(PAGE_SIZE); setOpenId(null) }, [view, from, to, what, free, ai])
 
-  const townName = isMarin ? 'Marin County' : (towns.find(x => x.slug === townSlug)?.name || titleCase(townSlug))
 
   // ── Filtering ──
-  const upcoming = useMemo(() => {
-    const now = new Date()
-    return events.filter(ev => !hasEnded(ev, today, now))
-  }, [events, today])
+  // A cached page can be a few minutes old, so also drop anything before today.
+  const upcoming = useMemo(
+    () => events.filter(ev => ev.date >= today && !hasEnded(ev, today, now)),
+    [events, today, now])
 
   const eventDates = useMemo(() => new Set(upcoming.map(ev => ev.date)), [upcoming])
   const browseCats = EVENT_CATEGORIES.filter(c => c.browse && upcoming.some(ev => ev.cats.some(k => normalizeCat(k) === c.key)))
@@ -158,9 +170,11 @@ export default function CalendarV2({ routeSuffix = '/preview' }: { routeSuffix?:
   }), [upcoming, view, today, sat, sun, from, to, what, free, ai, search])
 
   // Show about PAGE_SIZE events, finishing the last day so a day is never cut in half.
+  // Today and This weekend show everything, so those pages list every event.
+  const cap = view === 'today' || view === 'weekend' ? Infinity : limit
   const shown: CalEvent[] = []
   for (const ev of filtered) {
-    if (shown.length >= limit && ev.date !== shown[shown.length - 1].date) break
+    if (shown.length >= cap && ev.date !== shown[shown.length - 1].date) break
     shown.push(ev)
   }
   const days: { date: string; events: CalEvent[] }[] = []
@@ -172,7 +186,7 @@ export default function CalendarV2({ routeSuffix = '/preview' }: { routeSuffix?:
 
   const activeFilters = what.length + (free ? 1 : 0)
   const searchActive = !!(ai || search.trim())
-  const noResults = !loading && ready && filtered.length === 0 && !(view === 'pick' && !from)
+  const noResults = ready && filtered.length === 0 && !(view === 'pick' && !from)
 
   useEffect(() => {
     if (noResults) t('no_results', { view, filters: activeFilters, searched: searchActive })
@@ -265,7 +279,7 @@ export default function CalendarV2({ routeSuffix = '/preview' }: { routeSuffix?:
   function goToTown(slug: string) {
     t('town_changed', { from: townSlug, to: slug, source: 'calendar' })
     setTownPanel(false)
-    router.push(`/${slug}${routeSuffix}`)
+    router.push(`/${slug}`)
   }
 
   function toggleEvent(ev: CalEvent) {
@@ -313,7 +327,7 @@ export default function CalendarV2({ routeSuffix = '/preview' }: { routeSuffix?:
 
   return (
     <div className={`${s.page} ${serif.variable} ${sans.variable}`} style={bulletinCssVars() as React.CSSProperties}>
-      <BulletinHeader townSlug={townSlug} townName={townName} eventsHref={`/${townSlug}${routeSuffix}`}
+      <BulletinHeader townSlug={townSlug} townName={townName} eventsHref={`/${townSlug}`}
         onPostEvent={() => t('post_event_clicked')} />
 
       <main className={s.wrap}>
@@ -386,7 +400,7 @@ export default function CalendarV2({ routeSuffix = '/preview' }: { routeSuffix?:
 
           <div className={s.countRow} aria-live="polite">
             <div>
-              {loading ? 'Loading events…' : searchActive
+              {searchActive
                 ? <><strong>{nEvents}</strong> {ai?.keyword || search ? <>for “{ai?.keyword || search}”</> : 'match your search'}</>
                 : <><strong>{nThings}</strong> {scope}</>}
             </div>
@@ -396,9 +410,7 @@ export default function CalendarV2({ routeSuffix = '/preview' }: { routeSuffix?:
         </section>
 
         <section className={s.list} aria-label="Events">
-          {loading && <div className={s.loading}>Loading events…</div>}
-
-          {!loading && days.map(d => (
+          {days.map(d => (
             <div key={d.date}>
               <h2 className={s.day}>{dayHeading(d.date, today)}</h2>
               <ul style={{ listStyle: 'none', margin: 0, padding: 0 }}>
@@ -410,13 +422,13 @@ export default function CalendarV2({ routeSuffix = '/preview' }: { routeSuffix?:
             </div>
           ))}
 
-          {!loading && shown.length < filtered.length && (
+          {shown.length < filtered.length && (
             <button className={s.showMore} onClick={() => setLimit(l => l + PAGE_SIZE)}>
               Show more ({filtered.length - shown.length} more)
             </button>
           )}
 
-          {!loading && !noResults && (
+          {!noResults && (
             <div className={s.endNote}>
               <strong className={s.endTitle}>Know something we’re missing?</strong>
               Concerts, club meetings, story times — if it’s happening in {townName}, it belongs here.{' '}
@@ -430,7 +442,7 @@ export default function CalendarV2({ routeSuffix = '/preview' }: { routeSuffix?:
               {(activeFilters > 0 || searchActive || view !== 'all') && (
                 <button className={s.linkBtn} onClick={clearSearch}>Show all events</button>
               )}
-              {!isMarin && <> or <Link href={`/marin${routeSuffix}`} style={{ fontWeight: 700 }}>look across all of Marin</Link>.</>}
+              {!isMarin && <> or <Link href="/marin" style={{ fontWeight: 700 }}>look across all of Marin</Link>.</>}
             </div>
           )}
         </section>

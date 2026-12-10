@@ -4,8 +4,8 @@
 
 export const TZ = 'America/Los_Angeles'
 
-export function todayPT(): string {
-  return new Date().toLocaleDateString('en-CA', { timeZone: TZ })
+export function todayPT(at: Date = new Date()): string {
+  return at.toLocaleDateString('en-CA', { timeZone: TZ })
 }
 
 // Pure date-string arithmetic (no time zones involved).

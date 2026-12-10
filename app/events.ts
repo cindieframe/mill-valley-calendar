@@ -1,5 +1,5 @@
-import { supabase } from './supabase'
-import { todayPT } from './lib/dates'
+// Shaping and sorting for calendar events. The data itself is loaded on the
+// server by app/lib/calendarData.ts.
 
 function timeTo24(t: string): string {
   if (!t) return '99:99'
@@ -23,80 +23,18 @@ function normalizeTime(t: string): string {
   return `${h}:${min} ${ampm}`
 }
 
-// Shared shaping/sorting logic used by both single-town and Marin-aggregate fetches.
-function shapeEvents(data: any[]) {
+type EventRowData = { date: string; time?: string | null; category?: string | null }
+
+// Splits the category list and normalizes times, then sorts by date and time.
+export function shapeEvents<T extends EventRowData>(data: T[]) {
   return data
-    .map((ev: any) => ({
+    .map(ev => ({
       ...ev,
-      cats: ev.category ? ev.category.split(',').map((c: string) => c.trim()) : [],
-      time: normalizeTime(ev.time),
+      cats: ev.category ? ev.category.split(',').map(c => c.trim()) : [],
+      time: ev.time ? normalizeTime(ev.time) : ev.time,
     }))
-    .sort((a: any, b: any) => {
+    .sort((a, b) => {
       if (a.date !== b.date) return a.date.localeCompare(b.date)
-      return timeTo24(a.time).localeCompare(timeTo24(b.time))
+      return timeTo24(a.time || '').localeCompare(timeTo24(b.time || ''))
     })
-}
-
-// Marin aggregate: pulls approved events from every town on file with
-// county = 'Marin', regardless of that town's `active` flag. A town being
-// inactive only means it doesn't get its own page yet — its events still
-// belong in the county-wide view.
-async function getMarinEvents() {
-  const { data: countyTowns, error: townsError } = await supabase
-    .from('towns')
-    .select('name, slug')
-    .eq('county', 'Marin')
-
-  if (townsError) {
-    console.error('Error fetching Marin towns:', townsError)
-    return []
-  }
-  if (!countyTowns || countyTowns.length === 0) {
-    return []
-  }
-
-  const orParts = countyTowns
-    .flatMap(t => [`town.ilike.${t.name}`, `town.ilike.${t.slug}`])
-    .join(',')
-
-  const { data, error } = await supabase
-    .from('events')
-    .select('*')
-    .eq('status', 'approved')
-    .or(orParts)
-    .gte('date', todayPT())
-
-  if (error) {
-    console.error('Error fetching Marin events:', error)
-    return []
-  }
-
-  return shapeEvents(data || [])
-}
-
-export async function getEvents(townSlug: string = 'mill-valley') {
-  if (townSlug.toLowerCase() === 'marin') {
-    return getMarinEvents()
-  }
-
-  const townName = townSlug
-    .split('-')
-    .map(w => w.charAt(0).toUpperCase() + w.slice(1))
-    .join(' ')
-
-  const { data, error } = await supabase
-    .from('events')
-    .select('*')
-    .eq('status', 'approved')
-    .or(`town.ilike.${townName},town.ilike.${townSlug}`)
-    .gte('date', todayPT())
-    .order('date', { ascending: true })
-    .order('time', { ascending: true })
-
-  if (error) {
-    console.error('Error fetching events:', error)
-    return []
-  }
-
-  return shapeEvents(data || [])
 }

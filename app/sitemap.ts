@@ -18,11 +18,11 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   ])
 
   const townSlugs = new Set<string>(['marin', ...(towns || []).map(t => t.slug).filter(Boolean)])
-  const townUrls: MetadataRoute.Sitemap = [...townSlugs].map(slug => ({
-    url: `${SITE}/${slug}`,
-    changeFrequency: 'daily',
-    priority: 0.9,
-  }))
+  const townUrls: MetadataRoute.Sitemap = [...townSlugs].flatMap(slug => [
+    { url: `${SITE}/${slug}`, changeFrequency: 'daily' as const, priority: 0.9 },
+    { url: `${SITE}/${slug}/today`, changeFrequency: 'daily' as const, priority: 0.8 },
+    { url: `${SITE}/${slug}/this-weekend`, changeFrequency: 'daily' as const, priority: 0.8 },
+  ])
 
   const eventUrls: MetadataRoute.Sitemap = (events || []).map(ev => ({
     url: `${SITE}/event/${ev.id}`,
