@@ -4,12 +4,13 @@
    variables (app/layout.tsx). */
 
 /* No overflow: hidden here — the Change town list must be able to hang below the photo. */
-.hero { position: relative; z-index: 2; min-height: clamp(320px, 46vh, 520px); display: flex; align-items: center; justify-content: center; color: #fff; }
+.hero { position: relative; z-index: 2; min-height: clamp(280px, 48vh, 580px); display: flex; align-items: center; justify-content: center; color: #fff; }
 .heroImg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center 40%; }
 .heroShade { position: absolute; inset: 0; background: linear-gradient(to bottom, rgba(20,20,18,.25) 0%, rgba(20,20,18,.62) 100%); }
 .heroInner { position: relative; z-index: 2; width: 100%; max-width: 680px; padding: 40px 24px; text-align: center; }
-.heroTitle { font: 600 48px/1.08 var(--font-serif), Georgia, serif; letter-spacing: -0.6px; margin-bottom: 22px; text-shadow: 0 1px 12px rgba(0,0,0,.25); }
-.heroSearch { max-width: 620px; margin: 0 auto; box-shadow: 0 6px 24px rgba(0,0,0,.25); border-color: transparent; }
+/* Kept modest so the photo stays the main thing. */
+.heroTitle { font: 500 clamp(28px, 5vw, 44px)/1.15 var(--font-serif), Georgia, serif; margin-bottom: 24px; }
+.heroSearch { max-width: 500px; margin: 0 auto; box-shadow: 0 6px 24px rgba(0,0,0,.25); border-color: transparent; }
 .heroTown { margin-top: 14px; font-size: 16px; display: flex; align-items: center; justify-content: center; gap: 6px; flex-wrap: wrap; }
 .heroTownBtn { background: none; border: 0; color: #fff; font: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; padding: 6px 2px; cursor: pointer; }
 .heroMenuWrap { text-align: left; color: var(--ink); }
@@ -32,7 +33,6 @@
 .more { display: flex; justify-content: center; margin-top: 32px; }
 
 @media (max-width: 720px) {
-  .heroTitle { font-size: 34px; }
   .heroInner { padding: 32px 16px; }
   .section { padding-top: 28px; }
   .sectionTitle { font-size: 26px; }

@@ -48,7 +48,8 @@ export default function HomeClient({ initialTown, initialCandidates, towns }: {
 
   const featured = buildFeatured(candidates, town.slug, badImages)
 
-  // Shorter search example on phones so it isn't cut off (same as the calendar).
+  // Shorter search example on phones so it isn't cut off. (The homepage box is
+  // narrower than the calendar's, so its desktop example is shorter too.)
   const [narrow, setNarrow] = useState(false)
   useEffect(() => {
     const mq = window.matchMedia('(max-width: 720px)')
@@ -122,11 +123,11 @@ export default function HomeClient({ initialTown, initialCandidates, towns }: {
         <img src={HERO_IMAGE} alt="" className={s.heroImg} fetchPriority="high" />
         <div className={s.heroShade} />
         <div className={s.heroInner}>
-          <h1 className={s.heroTitle}>What’s happening in {town.name}</h1>
+          <h1 className={s.heroTitle}>What’s happening near you</h1>
           <form className={`${site.search} ${s.heroSearch}`} role="search" onSubmit={handleSearch}>
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#5E5A50" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></svg>
             <label htmlFor="home-search" className={site.srOnly}>Search events</label>
-            <input id="home-search" value={search} onChange={e => setSearch(e.target.value)} placeholder={narrow ? 'Search “live music”' : 'Search, or ask: “free things for kids this weekend”'} autoComplete="off" />
+            <input id="home-search" value={search} onChange={e => setSearch(e.target.value)} placeholder={narrow ? 'Search “live music”' : 'Search, or ask: “free things for kids”'} autoComplete="off" />
             <button type="submit" className={site.searchBtn} disabled={searching}>{searching ? 'Searching…' : 'Search'}</button>
           </form>
           <div className={s.heroTown}>
