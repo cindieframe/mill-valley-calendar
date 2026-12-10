@@ -46,6 +46,9 @@
 @media (hover: hover) { .menuList a:hover { background: var(--tint); } }
 
 /* ── Text ── */
+/* Organization names (calendar rows, homepage cards, event page): green, regular
+   weight so they don't compete with the event title. */
+.orgName { color: var(--green); font-weight: 400; }
 .smallLabel { font-size: 13px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; color: var(--muted); }
 .link { color: var(--green) !important; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
 
