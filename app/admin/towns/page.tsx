@@ -144,7 +144,7 @@ export default function AdminTowns() {
 
   const inputStyle = {
     width: '100%', border: '1.5px solid #e5e7eb', borderRadius: '8px',
-    padding: '8px 12px', fontFamily: 'sans-serif', fontSize: '13px',
+    padding: '8px 12px', fontFamily: 'var(--font-sans), system-ui, sans-serif', fontSize: '13px',
     color: '#1f2937', outline: 'none', background: 'white', marginBottom: '8px',
     boxSizing: 'border-box' as const,
   }
@@ -162,13 +162,13 @@ export default function AdminTowns() {
   }
 
   if (authLoading) return (
-    <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: 'sans-serif' }}>
+    <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: 'var(--font-sans), system-ui, sans-serif' }}>
       Loading…
     </div>
   )
 
   if (!authed) return (
-    <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: 'sans-serif' }}>
+    <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: 'var(--font-sans), system-ui, sans-serif' }}>
       <div style={{ textAlign: 'center' }}>
         <p style={{ color: '#6b7280', marginBottom: '16px' }}>Super admin access required.</p>
         <button onClick={() => router.push('/admin')}
@@ -180,13 +180,13 @@ export default function AdminTowns() {
   )
 
   return (
-    <div style={{ minHeight: '100vh', background: '#fafaf8', fontFamily: 'sans-serif' }}>
+    <div style={{ minHeight: '100vh', background: '#fafaf8', fontFamily: 'var(--font-sans), system-ui, sans-serif' }}>
 
       <header style={{ background: '#1a3d2b', padding: '0 24px', height: '52px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
           <div>
             <span style={{ fontWeight: 800, fontSize: '22px', color: 'white', letterSpacing: '-1px' }}>town</span>
-            <span style={{ color: '#7EC8A4', fontFamily: 'Georgia, serif', fontStyle: 'italic', fontSize: '22px', fontWeight: 400 }}>stir</span>
+            <span style={{ color: '#7EC8A4', fontFamily: 'var(--font-serif), Georgia, serif', fontStyle: 'italic', fontSize: '22px', fontWeight: 400 }}>stir</span>
           </div>
           <span style={{ fontSize: '13px', color: 'rgba(255,255,255,0.6)' }}>Towns</span>
         </div>
@@ -198,7 +198,7 @@ export default function AdminTowns() {
       <div style={{ maxWidth: '800px', margin: '0 auto', padding: '32px 24px 80px' }}>
 
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '24px' }}>
-          <h1 style={{ fontFamily: 'Georgia,serif', fontSize: '28px', fontWeight: 900, color: '#1f2937' }}>Manage Towns</h1>
+          <h1 style={{ fontFamily: 'var(--font-serif), Georgia, serif', fontSize: '28px', fontWeight: 900, color: '#1f2937' }}>Manage Towns</h1>
           <button onClick={openAdd}
             style={{ background: '#1a3d2b', color: 'white', border: 'none', padding: '10px 24px', borderRadius: '999px', fontSize: '14px', fontWeight: 700, cursor: 'pointer' }}>
             + Add Town
@@ -319,7 +319,7 @@ export default function AdminTowns() {
             <div style={{ background: form.header_color, borderRadius: '8px', padding: '12px 16px', marginBottom: '20px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
               <div style={{ display: 'flex', alignItems: 'baseline', gap: '2px' }}>
                 <span style={{ color: 'white', fontWeight: 800, fontSize: '16px' }}>town</span>
-                <span style={{ color: form.accent_color, fontFamily: 'Georgia, serif', fontStyle: 'italic', fontSize: '16px' }}>stir</span>
+                <span style={{ color: form.accent_color, fontFamily: 'var(--font-serif), Georgia, serif', fontStyle: 'italic', fontSize: '16px' }}>stir</span>
                 <span style={{ color: 'rgba(255,255,255,0.6)', fontSize: '12px', marginLeft: '8px' }}>{form.name || 'Town Name'}</span>
               </div>
               <span style={{ fontSize: '11px', color: 'rgba(255,255,255,0.6)' }}>Header preview</span>

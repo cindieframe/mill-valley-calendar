@@ -3,7 +3,7 @@
 import { useState, useEffect, Suspense } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { supabase } from '../../supabase'
-import Header from '../../components/Header'
+import SiteHeader from '@/app/components/site/SiteHeader'
 
 function OrgLoginInner() {
   const router = useRouter()
@@ -35,7 +35,7 @@ function OrgLoginInner() {
 
   const inputStyle = {
     width: '100%', border: '1.5px solid #e5e7eb', borderRadius: '8px',
-    padding: '10px 14px', fontFamily: 'sans-serif', fontSize: '13px',
+    padding: '10px 14px', fontFamily: 'var(--font-sans), system-ui, sans-serif', fontSize: '13px',
     color: '#1f2937', outline: 'none', background: 'white', marginBottom: '8px',
     boxSizing: 'border-box' as const
   }
@@ -45,17 +45,10 @@ function OrgLoginInner() {
   }
 
   return (
-    <div style={{ minHeight: '100vh', background: '#fafaf8', fontFamily: 'sans-serif' }}>
-      <Header
-        rightSlot={
-          <button onClick={() => router.push('/')}
-            style={{ background: 'transparent', color: 'rgba(255,255,255,0.7)', border: '1px solid rgba(255,255,255,0.3)', padding: '6px 14px', borderRadius: '999px', fontSize: '12px', cursor: 'pointer' }}>
-            ← Calendar
-          </button>
-        }
-      />
+    <div style={{ minHeight: '100vh', background: '#fafaf8', fontFamily: 'var(--font-sans), system-ui, sans-serif' }}>
+      <SiteHeader />
       <div style={{ maxWidth: '400px', margin: '0 auto', padding: '80px 24px' }}>
-        <h1 style={{ fontFamily: 'Georgia,serif', fontSize: '28px', fontWeight: 900, color: '#1f2937', marginBottom: '6px' }}>
+        <h1 style={{ fontFamily: 'var(--font-serif), Georgia, serif', fontSize: '28px', fontWeight: 900, color: '#1f2937', marginBottom: '6px' }}>
           Organization Login
         </h1>
         <p className="text-muted" style={{ fontSize: '14px', marginBottom: '32px' }}>

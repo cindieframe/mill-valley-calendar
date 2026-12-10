@@ -40,7 +40,7 @@ export default function AuthConfirm() {
   }, [router])
 
   return (
-    <div style={{ minHeight: '100vh', background: '#fafaf8', display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: 'sans-serif' }}>
+    <div style={{ minHeight: '100vh', background: '#fafaf8', display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: 'var(--font-sans), system-ui, sans-serif' }}>
       <div style={{ textAlign: 'center' }}>
         <div style={{ fontSize: '40px', marginBottom: '16px' }}>🌲</div>
         <p style={{ color: '#6b7280', fontSize: '15px' }}>Confirming your email…</p>

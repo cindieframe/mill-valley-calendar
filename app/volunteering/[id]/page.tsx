@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { supabase } from '../../supabase'
-import Header from '../../components/Header'
+import SiteHeader from '@/app/components/site/SiteHeader'
 import { colors, fonts, radii, styles, BOARD_CATEGORIES, STUDENT_TAG } from '@/app/lib/tokens'
 
 type Opportunity = {
@@ -59,14 +59,14 @@ export default function OpportunityDetail({ params }: { params: Promise<{ id: st
 
   if (loading) return (
     <div style={styles.page}>
-      <Header rightSlot={backButton} />
+      <SiteHeader />
       <div style={{ textAlign: 'center', padding: '80px', color: colors.textSecondary }}>Loading…</div>
     </div>
   )
 
   if (notFound || !opp) return (
     <div style={styles.page}>
-      <Header rightSlot={backButton} />
+      <SiteHeader />
       <div style={{ textAlign: 'center', padding: '80px', color: colors.textSecondary }}>
         <p style={{ marginBottom: '16px' }}>Opportunity not found.</p>
         <button onClick={() => router.push('/volunteering')} style={styles.buttonPrimary}>
@@ -81,7 +81,7 @@ export default function OpportunityDetail({ params }: { params: Promise<{ id: st
 
   return (
     <div style={styles.page}>
-      <Header rightSlot={backButton} />
+      <SiteHeader />
 
       <div style={{ maxWidth: '720px', margin: '0 auto', padding: '32px 24px 80px' }}>
 

@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { supabase } from '../supabase'
-import Header from '../components/Header'
+import SiteHeader from '@/app/components/site/SiteHeader'
 import { colors, fonts, radii, styles, BOARD_CATEGORIES, STUDENT_TAG } from '@/app/lib/tokens'
 
 type Opportunity = {
@@ -101,18 +101,7 @@ export default function Volunteering() {
 
   return (
     <div style={styles.page}>
-      <Header
-        rightSlot={
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-            <a href="/org/login" style={{ color: 'rgba(255,255,255,0.65)', fontSize: '13px', textDecoration: 'none' }}>
-              Org Login
-            </a>
-            <button onClick={() => router.push('/post-opportunity')} style={styles.buttonPrimary}>
-              + Post Opportunity
-            </button>
-          </div>
-        }
-      />
+      <SiteHeader />
 
       <div style={styles.container}>
 

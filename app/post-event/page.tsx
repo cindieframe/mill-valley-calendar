@@ -4,7 +4,7 @@ import { useState, useRef, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import { supabase } from '../supabase'
 import ReCAPTCHA from 'react-google-recaptcha'
-import Header from '../components/Header'
+import SiteHeader from '@/app/components/site/SiteHeader'
 import { colors, fonts, radii } from '@/app/lib/tokens'
 
 function generateRecurringDates(
@@ -313,14 +313,7 @@ export default function PostEvent() {
 
   return (
     <div style={{ minHeight: '100vh', background: colors.pageBg, fontFamily: fonts.sans }}>
-      <Header
-        rightSlot={
-          <button onClick={() => router.push('/')}
-            style={{ background: 'transparent', color: 'rgba(255,255,255,0.7)', border: '1px solid rgba(255,255,255,0.3)', padding: '6px 14px', borderRadius: radii.tagPill, fontSize: '12px', cursor: 'pointer' }}>
-            ← Back to Calendar
-          </button>
-        }
-      />
+      <SiteHeader />
 
       <div style={{ maxWidth: '640px', margin: '0 auto', padding: '40px 24px 80px' }}>
         <h1 style={{ fontFamily: fonts.serif, fontSize: '32px', fontWeight: 700, color: colors.textPrimary, marginBottom: '6px', letterSpacing: '-0.5px' }}>

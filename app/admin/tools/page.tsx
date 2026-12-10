@@ -71,7 +71,7 @@ export default function AdminTools() {
   if (!authed) return <div style={{ padding: 40 }}>Super admin only. <Link href="/admin">Sign in on the admin page</Link>.</div>
 
   return (
-    <div style={{ minHeight: '100vh', background: '#f2f3f5', fontFamily: "'Helvetica Neue', Arial, sans-serif" }}>
+    <div style={{ minHeight: '100vh', background: '#f2f3f5', fontFamily: 'var(--font-sans), system-ui, sans-serif' }}>
       <AdminHeader />
       <div style={{ maxWidth: 900, margin: '0 auto', padding: '28px 24px 60px' }}>
         <h1 style={{ fontSize: 24, fontWeight: 600, margin: '0 0 16px' }}>Tools</h1>

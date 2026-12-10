@@ -1,0 +1,64 @@
+/* app/components/site/site.module.css
+   Shared pieces of the Townstir look, used by every public page: header,
+   page width, buttons, labels. Colors are the CSS variables set in
+   app/layout.tsx (from app/lib/tokens.ts); fonts are --font-serif / --font-sans.
+   Change a shared style here and every page that uses it follows.
+   Phone layout: max-width 720px. */
+
+/* ── Layout ── */
+.page { min-height: 100vh; background: var(--paper); color: var(--ink); }
+.page a { color: inherit; }
+.wrap { max-width: var(--max-width); margin: 0 auto; padding: 0 32px; }
+.narrow { max-width: 760px; margin: 0 auto; padding: 0 32px; }
+.srOnly { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* ── Header ── */
+.header { border-bottom: 1px solid var(--rule); background: var(--paper); }
+.headerInner { min-height: 68px; display: flex; align-items: center; gap: 24px; }
+.logo { text-decoration: none; font: 700 32px/1 var(--font-serif), Georgia, serif; letter-spacing: -0.5px; color: var(--logo-town) !important; }
+.logo em { color: var(--logo-stir); font-style: italic; font-weight: 600; }
+.nav { display: flex; gap: 4px; flex: 1; }
+.navLink { text-decoration: none; font-size: 15px; padding: 10px 12px; color: var(--ink-soft) !important; border-bottom: 2.5px solid transparent; }
+.navActive { color: var(--ink) !important; font-weight: 700; border-bottom-color: var(--ink); }
+.orgLogin { font-size: 15px; color: var(--ink-soft) !important; }
+.menuBtn { display: none; width: 44px; height: 44px; border: 0; background: transparent; color: var(--ink); cursor: pointer; }
+.phoneMenu { display: none; }
+
+/* ── Buttons ── */
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 44px; padding: 0 16px; border: 1.5px solid var(--border); border-radius: 8px; background: var(--paper); font: 600 15px var(--font-sans), system-ui, sans-serif; color: var(--ink) !important; text-decoration: none; cursor: pointer; white-space: nowrap; }
+.btnDark { border-color: var(--ink); background: var(--ink); color: #fff !important; }
+.btnDark:disabled { opacity: .5; cursor: default; }
+.btnAmber { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 18px; border: 0; border-radius: 6px; background: var(--amber); color: var(--ink) !important; font: 700 15px var(--font-sans), system-ui, sans-serif; text-decoration: none; cursor: pointer; white-space: nowrap; }
+@media (hover: hover) { .btn:not(.btnDark):hover { background: var(--tint); } }
+
+/* ── Search box (calendar, homepage) ── */
+.search { display: flex; align-items: center; gap: 8px; height: 52px; background: var(--paper); border: 1.5px solid var(--border-search); border-radius: 8px; padding: 0 6px 0 14px; box-shadow: 0 1px 3px rgba(28,27,24,.06); }
+.search input { flex: 1; min-width: 0; border: 0; outline: 0; font: 400 16px var(--font-sans), system-ui, sans-serif; background: transparent; color: var(--ink); }
+.search:focus-within { border-color: var(--ink); }
+.searchBtn { height: 40px; padding: 0 16px; border: 0; border-radius: 5px; background: var(--ink); color: #fff; font: 600 15px var(--font-sans), system-ui, sans-serif; cursor: pointer; }
+.searchBtn:disabled { opacity: .6; cursor: default; }
+
+/* ── Drop-down menu under a button (e.g. Add to calendar) ── */
+.menuWrap { position: relative; }
+.menuList { position: absolute; top: calc(100% + 6px); left: 0; z-index: 20; min-width: 230px; display: flex; flex-direction: column; background: var(--paper); border: 1.5px solid var(--ink); border-radius: 8px; box-shadow: 0 8px 24px rgba(28,27,24,.15); overflow: hidden; }
+.menuList a { padding: 12px 14px; font-size: 15px; font-weight: 600; text-decoration: none; border-bottom: 1px solid var(--rule-light); }
+.menuList a:last-child { border-bottom: 0; }
+@media (hover: hover) { .menuList a:hover { background: var(--tint); } }
+
+/* ── Text ── */
+.smallLabel { font-size: 13px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; color: var(--muted); }
+.link { color: var(--green) !important; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
+
+@media (max-width: 720px) {
+  .wrap, .narrow { padding: 0 16px; }
+  .headerInner { min-height: 60px; gap: 8px; }
+  .logo { font-size: 28px; flex: 1; }
+  .nav, .orgLogin { display: none; }
+  .headerInner .btnAmber { min-height: 40px; padding: 0 14px; font-size: 14px; }
+  .menuBtn { display: inline-flex; align-items: center; justify-content: center; }
+  .phoneMenu { display: flex; flex-direction: column; border-top: 1px solid var(--rule-light); padding: 4px 16px 8px; }
+  .phoneMenu a { padding: 12px 0; font-size: 16px; text-decoration: none; border-bottom: 1px solid var(--rule-light); }
+  .phoneMenu a:last-child { border-bottom: 0; }
+  .desktopOnly { display: none !important; }
+  .search { height: 48px; }
+}

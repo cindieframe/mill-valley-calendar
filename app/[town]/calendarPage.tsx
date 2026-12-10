@@ -57,7 +57,7 @@ export async function calendarMetadata(slug: string, view: 'all' | 'today' | 'we
 
   const url = `${SITE}/${place.slug}${PATHS[view]}`
   return {
-    title: `${title} | Townstir`,
+    title,   // the layout's template adds "| Townstir"
     description,
     alternates: { canonical: url },
     openGraph: { title, description, url, siteName: 'Townstir', type: 'website' },

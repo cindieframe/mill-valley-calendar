@@ -149,7 +149,7 @@ export default function ImportPage() {
 
   const inputStyle = {
     width: '100%', border: '1.5px solid #e5e7eb', borderRadius: '8px',
-    padding: '10px 14px', fontFamily: 'sans-serif', fontSize: '13px',
+    padding: '10px 14px', fontFamily: 'var(--font-sans), system-ui, sans-serif', fontSize: '13px',
     color: '#1f2937', outline: 'none', background: 'white',
     boxSizing: 'border-box' as const,
   }
@@ -308,7 +308,7 @@ export default function ImportPage() {
   }
 
   return (
-    <div style={{ minHeight: '100vh', background: '#fafaf8', fontFamily: 'sans-serif' }}>
+    <div style={{ minHeight: '100vh', background: '#fafaf8', fontFamily: 'var(--font-sans), system-ui, sans-serif' }}>
 
       <AdminHeader
         rightSlot={
@@ -317,7 +317,7 @@ export default function ImportPage() {
               <select
                 value={selectedTown}
                 onChange={e => setSelectedTown(e.target.value)}
-                style={{ background: 'rgba(255,255,255,0.12)', border: '1px solid rgba(255,255,255,0.25)', color: 'rgba(255,255,255,0.9)', borderRadius: '6px', padding: '5px 10px', fontSize: '13px', fontFamily: 'sans-serif', cursor: 'pointer', outline: 'none' }}>
+                style={{ background: 'rgba(255,255,255,0.12)', border: '1px solid rgba(255,255,255,0.25)', color: 'rgba(255,255,255,0.9)', borderRadius: '6px', padding: '5px 10px', fontSize: '13px', fontFamily: 'var(--font-sans), system-ui, sans-serif', cursor: 'pointer', outline: 'none' }}>
                 {allTowns.map(t => <option key={t} value={t}>{t}{hiddenTowns.includes(t) ? ' (hidden)' : ''}</option>)}
               </select>
             )}
@@ -334,7 +334,7 @@ export default function ImportPage() {
       />
 
       <div style={{ maxWidth: '640px', margin: '0 auto', padding: '40px 24px 80px' }}>
-        <h1 style={{ fontFamily: 'Georgia,serif', fontSize: '28px', fontWeight: 900, color: '#1f2937', marginBottom: '6px' }}>
+        <h1 style={{ fontFamily: 'var(--font-serif), Georgia, serif', fontSize: '28px', fontWeight: 900, color: '#1f2937', marginBottom: '6px' }}>
           Import Events
         </h1>
         <p style={{ fontSize: '14px', color: '#9ca3af', marginBottom: '28px' }}>

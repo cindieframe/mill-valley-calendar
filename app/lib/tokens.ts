@@ -48,9 +48,12 @@ export const colors = {
   boardICanHelpIconBg: '#d1fae5',
 } as const
 
+// The site's two fonts (Public Sans and Source Serif 4, app/lib/fonts.ts),
+// loaded once for every page in app/layout.tsx. Use these in inline styles;
+// in CSS use var(--font-sans) / var(--font-serif).
 export const fonts = {
-  sans: "'Helvetica Neue', Arial, sans-serif",   // Body font
-  serif: "Georgia, 'Times New Roman', serif",     // Logo accent, Mill Valley pill, event titles on detail page
+  sans: 'var(--font-sans), system-ui, sans-serif',
+  serif: 'var(--font-serif), Georgia, serif',
 } as const
 
 export const radii = {
@@ -331,7 +334,8 @@ export const EVENT_CATEGORIES: { key: string; label: string; color: string; brow
 // a category. On an event it replaces "Arts" (every live-music event is Arts).
 export const LIVE_MUSIC = { key: 'music', label: 'Live music', color: '#1B8A8A' } as const
 
-// CSS custom properties for the bulletin design, set on the page wrapper.
+// The design's colors as CSS custom properties. Set on :root for every page
+// in app/layout.tsx (see siteCssVars), so any CSS module can use var(--ink) etc.
 export function bulletinCssVars(): Record<string, string> {
   return {
     '--paper': bulletin.paper, '--ink': bulletin.ink, '--ink-soft': bulletin.inkSoft,
@@ -342,4 +346,9 @@ export function bulletinCssVars(): Record<string, string> {
     '--logo-town': bulletin.logoTown, '--logo-stir': bulletin.logoStir,
     '--amber': bulletin.amber, '--max-width': bulletin.maxWidth,
   }
+}
+
+/** `:root { … }` with every design color, injected once in app/layout.tsx. */
+export function siteCssVars(): string {
+  return `:root{${Object.entries(bulletinCssVars()).map(([k, v]) => `${k}:${v}`).join(';')}}`
 }

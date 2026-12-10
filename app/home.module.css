@@ -1,0 +1,41 @@
+/* app/home.module.css
+   Homepage. Shared header, widths, search box and buttons come from
+   app/components/site/site.module.css; colors and fonts are the site-wide
+   variables (app/layout.tsx). */
+
+/* No overflow: hidden here — the Change town list must be able to hang below the photo. */
+.hero { position: relative; z-index: 2; min-height: clamp(320px, 46vh, 520px); display: flex; align-items: center; justify-content: center; color: #fff; }
+.heroImg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center 40%; }
+.heroShade { position: absolute; inset: 0; background: linear-gradient(to bottom, rgba(20,20,18,.25) 0%, rgba(20,20,18,.62) 100%); }
+.heroInner { position: relative; z-index: 2; width: 100%; max-width: 680px; padding: 40px 24px; text-align: center; }
+.heroTitle { font: 600 48px/1.08 var(--font-serif), Georgia, serif; letter-spacing: -0.6px; margin-bottom: 22px; text-shadow: 0 1px 12px rgba(0,0,0,.25); }
+.heroSearch { max-width: 620px; margin: 0 auto; box-shadow: 0 6px 24px rgba(0,0,0,.25); border-color: transparent; }
+.heroTown { margin-top: 14px; font-size: 16px; display: flex; align-items: center; justify-content: center; gap: 6px; flex-wrap: wrap; }
+.heroTownBtn { background: none; border: 0; color: #fff; font: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; padding: 6px 2px; cursor: pointer; }
+.heroMenuWrap { text-align: left; color: var(--ink); }
+
+.quick { display: flex; justify-content: center; gap: 8px; flex-wrap: wrap; padding: 24px 0 0; }
+
+.section { padding: 36px 0 64px; }
+.sectionHead { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding-bottom: 12px; border-bottom: 4px double var(--ink); margin-bottom: 20px; }
+.sectionTitle { font: 600 32px/1.1 var(--font-serif), Georgia, serif; letter-spacing: -0.4px; }
+
+.grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 20px; list-style: none; }
+.card { display: block; text-decoration: none; color: var(--ink) !important; }
+.cardImg { width: 100%; aspect-ratio: 3 / 4; object-fit: cover; object-position: center 20%; display: block; border-radius: 8px; background: var(--tint); }
+.cardWhen { margin-top: 10px; font-size: 13px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.cardTitle { margin-top: 4px; font: 600 19px/1.25 var(--font-serif), Georgia, serif; }
+.cardOrg { margin-top: 4px; font-size: 15px; color: var(--green); font-weight: 500; }
+@media (hover: hover) { .card:hover .cardTitle { text-decoration: underline; text-underline-offset: 3px; } }
+.empty { padding: 32px 0; font-size: 17px; color: var(--ink-soft); }
+
+.more { display: flex; justify-content: center; margin-top: 32px; }
+
+@media (max-width: 720px) {
+  .heroTitle { font-size: 34px; }
+  .heroInner { padding: 32px 16px; }
+  .section { padding-top: 28px; }
+  .sectionTitle { font-size: 26px; }
+  .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 12px; }
+  .cardTitle { font-size: 17px; }
+}

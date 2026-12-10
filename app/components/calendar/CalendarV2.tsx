@@ -17,9 +17,8 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { todayPT, addDays, dayOfWeek } from '../../lib/dates'
 import { track, type AnalyticsEvent } from '../../lib/analytics'
-import { bulletinCssVars, EVENT_CATEGORIES, LIVE_MUSIC } from '../../lib/tokens'
-import { serif, sans } from '../../lib/fonts'
-import BulletinHeader from './BulletinHeader'
+import { EVENT_CATEGORIES, LIVE_MUSIC } from '../../lib/tokens'
+import SiteHeader from '../site/SiteHeader'
 import EventRow from './EventRow'
 import PickDates from './PickDates'
 import TownMenu from './TownMenu'
@@ -326,9 +325,8 @@ export default function CalendarV2({ townSlug, townName, isCounty, events, towns
   const optClass = (on: boolean) => `${s.opt} ${on ? s.optOn : ''}`
 
   return (
-    <div className={`${s.page} ${serif.variable} ${sans.variable}`} style={bulletinCssVars() as React.CSSProperties}>
-      <BulletinHeader townSlug={townSlug} townName={townName} eventsHref={`/${townSlug}`}
-        onPostEvent={() => t('post_event_clicked')} />
+    <div className={s.page}>
+      <SiteHeader townSlug={townSlug} townName={townName} active="events" onPostEvent={() => t('post_event_clicked')} />
 
       <main className={s.wrap}>
         <section className={s.masthead}>

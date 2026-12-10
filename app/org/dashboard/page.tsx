@@ -372,7 +372,7 @@ async function handleBannerUpload(e: React.ChangeEvent<HTMLInputElement>) {
 
   const inputStyle = {
     width: '100%', border: '1.5px solid #e5e7eb', borderRadius: '8px',
-    padding: '10px 14px', fontFamily: 'sans-serif', fontSize: '13px',
+    padding: '10px 14px', fontFamily: 'var(--font-sans), system-ui, sans-serif', fontSize: '13px',
     color: '#1f2937', outline: 'none', background: 'white', marginBottom: '8px',
     boxSizing: 'border-box' as const
   }
@@ -397,13 +397,13 @@ async function handleBannerUpload(e: React.ChangeEvent<HTMLInputElement>) {
   }
 
   if (loading) return (
-    <div style={{ minHeight: '100vh', background: '#fafaf8', display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: 'sans-serif', color: '#9ca3af' }}>
+    <div style={{ minHeight: '100vh', background: '#fafaf8', display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: 'var(--font-sans), system-ui, sans-serif', color: '#9ca3af' }}>
       Loading…
     </div>
   )
 
   return (
-    <div style={{ minHeight: '100vh', background: '#fafaf8', fontFamily: 'sans-serif' }}>
+    <div style={{ minHeight: '100vh', background: '#fafaf8', fontFamily: 'var(--font-sans), system-ui, sans-serif' }}>
 <OrgHeader
   rightSlot={
     <div style={{ display: 'flex', gap: '8px' }}>
@@ -691,7 +691,7 @@ async function handleBannerUpload(e: React.ChangeEvent<HTMLInputElement>) {
                   placeholder="Write your message here…"
                   value={contactMessage}
                   onChange={e => setContactMessage(e.target.value)}
-                  style={{ width: '100%', border: '1.5px solid #e5e7eb', borderRadius: '8px', padding: '10px 12px', fontSize: '13px', fontFamily: 'sans-serif', outline: 'none', minHeight: '120px', resize: 'vertical', boxSizing: 'border-box' as const, marginBottom: '16px' }}
+                  style={{ width: '100%', border: '1.5px solid #e5e7eb', borderRadius: '8px', padding: '10px 12px', fontSize: '13px', fontFamily: 'var(--font-sans), system-ui, sans-serif', outline: 'none', minHeight: '120px', resize: 'vertical', boxSizing: 'border-box' as const, marginBottom: '16px' }}
                 />
                 <div style={{ display: 'flex', gap: '10px' }}>
                   <button onClick={() => { setShowContactModal(false); setContactSubject(''); setContactMessage('') }}

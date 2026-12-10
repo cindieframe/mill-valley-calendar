@@ -389,7 +389,7 @@ function DiscoverOrgsInner() {
   }
 
   return (
-    <div style={{ minHeight: '100vh', background: '#f2f3f5', fontFamily: 'sans-serif' }}>
+    <div style={{ minHeight: '100vh', background: '#f2f3f5', fontFamily: 'var(--font-sans), system-ui, sans-serif' }}>
       <AdminHeader
         rightSlot={
           <button onClick={() => router.push('/admin')}
@@ -611,7 +611,7 @@ function DiscoverOrgsInner() {
 
 export default function DiscoverOrgs() {
   return (
-    <Suspense fallback={<div style={{ padding: '40px', fontFamily: 'sans-serif' }}>Loading…</div>}>
+    <Suspense fallback={<div style={{ padding: '40px', fontFamily: 'var(--font-sans), system-ui, sans-serif' }}>Loading…</div>}>
       <DiscoverOrgsInner />
     </Suspense>
   )

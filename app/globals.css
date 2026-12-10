@@ -1,21 +1,8 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Fraunces:ital,opsz,wght@0,9..144,600;0,9..144,800;1,9..144,600;1,9..144,800&display=swap');
-
-:root {
-  --forest:       #1a3d2b;
-  --forest-mid:   #2d6a4f;
-  --forest-dark:  #3a7d44;
-  --amber:        #C9952A;
-  --green:        #7EC8A4;
-  --navy:         #2C3E50;
-  --dark:         #1f2937;
-  --cream:        #fafaf8;
-  --bg:           #f2f3f5;
-  --fog:          #f0ede8;
-  --sage:         #7a9e7e;
-  --mist:         #b8c5bb;
-  --border:       #d0d6db;
-  --border-light: #e8eaed;
-}
+/* app/globals.css
+   Site-wide base styles. The design's colors are CSS variables (--ink,
+   --paper, --green, …) and its fonts are --font-serif / --font-sans; both are
+   set once for every page in app/layout.tsx from app/lib/tokens.ts and
+   app/lib/fonts.ts. Change a color or font there, not here. */
 
 * {
   margin: 0;
@@ -24,14 +11,14 @@
 }
 
 body {
-  font-family: 'Helvetica Neue', Arial, sans-serif;
-  background: var(--bg);
-  color: var(--dark);
+  font-family: var(--font-sans), system-ui, sans-serif;
+  background: var(--paper);
+  color: var(--ink);
   min-height: 100vh;
 }
 
 h1, h2, h3 {
-  font-family: 'Fraunces', serif;
+  font-family: var(--font-serif), Georgia, serif;
 }
 
 button {
@@ -43,49 +30,6 @@ input, select, textarea {
   font-family: inherit;
 }
 
-.date-picker-input {
-  border: 1.5px solid var(--border);
-  border-radius: 8px;
-  padding: 7px 12px;
-  font-size: 13px;
-  outline: none;
-  cursor: pointer;
-}
-
-.mobile-filters { display: none; }
-.desktop-filters { display: block; }
-.event-card-pills { display: flex; }
-.date-label-short { display: none; }
-
-@media (max-width: 640px) {
-  .mobile-filters { display: block; }
-  .desktop-filters { display: none; }
-  .org-dropdown { display: none !important; }
-  .day-header { display: none !important; }
-  .event-card-outer { display: block !important; }
-  .event-card-date-col { display: none !important; }
-  .event-card-date-top { display: flex !important; }
-  .event-card-body { padding: 0 !important; }
-  .event-card-pills { display: none !important; }
-  .event-card-pills-mobile { display: flex !important; }
-  .date-label-full { display: none; }
-  .date-label-short { display: inline; }
-}
 .text-muted {
-  color: #6b7280;
+  color: var(--muted);
 }
-
-.text-secondary {
-  color: #4b5563;
-}
-
-.text-primary {
-  color: #1f2937;
-}
-
-.text-brand {
-  color: #3a7d44;
-}
-
-
-

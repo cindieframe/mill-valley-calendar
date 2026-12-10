@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import { supabase } from '../../supabase'
 import { todayPT } from '../../lib/dates'
-import Header from '../../components/Header'
+import SiteHeader from '@/app/components/site/SiteHeader'
 
 export default function OrgProfilePage() {
   const params = useParams()
@@ -49,13 +49,13 @@ export default function OrgProfilePage() {
   }, [params.slug])
 
   if (loading) return (
-    <div className="text-muted" style={{ minHeight: '100vh', background: '#f2f3f5', display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: 'sans-serif' }}>
+    <div className="text-muted" style={{ minHeight: '100vh', background: '#f2f3f5', display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: 'var(--font-sans), system-ui, sans-serif' }}>
       Loading…
     </div>
   )
 
   if (notFound) return (
-    <div className="text-muted" style={{ minHeight: '100vh', background: '#f2f3f5', display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: 'sans-serif' }}>
+    <div className="text-muted" style={{ minHeight: '100vh', background: '#f2f3f5', display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: 'var(--font-sans), system-ui, sans-serif' }}>
       <div style={{ textAlign: 'center' }}>
         <p style={{ marginBottom: '12px' }}>Organization not found.</p>
         <a href="/" style={{ color: '#1a3d2b', fontWeight: 500 }}>← Back to Calendar</a>
@@ -79,14 +79,8 @@ export default function OrgProfilePage() {
   const hasLinks = website || org.instagram || org.facebook
 
   return (
-    <div style={{ minHeight: '100vh', background: '#f2f3f5', fontFamily: "'Helvetica Neue', Arial, sans-serif" }}>
-      <Header
-        rightSlot={
-          <a href="/" style={{ color: 'rgba(255,255,255,0.65)', fontSize: '13px', textDecoration: 'none' }}>
-            ← Back to Calendar
-          </a>
-        }
-      />
+    <div style={{ minHeight: '100vh', background: '#f2f3f5', fontFamily: 'var(--font-sans), system-ui, sans-serif' }}>
+      <SiteHeader />
 
       <div style={{ maxWidth: '720px', margin: '0 auto', padding: '36px 24px 60px' }}>
 

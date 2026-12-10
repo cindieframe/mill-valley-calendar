@@ -1,7 +1,8 @@
 // app/lib/fonts.ts
-// Fonts for the "town bulletin" design, loaded by next/font (no layout shift).
-// Use the .variable classes on a wrapper, then var(--font-serif) /
-// var(--font-sans) in CSS.
+// The site's fonts, loaded by next/font (no layout shift). app/layout.tsx puts
+// both .variable classes on <html>, so every page can use var(--font-serif) /
+// var(--font-sans) in CSS, or fonts.serif / fonts.sans (app/lib/tokens.ts) inline.
+// To change a font for the whole site, change it here.
 //
 // The font files live in app/fonts/ (Latin, variable, from Fontsource; SIL Open
 // Font License — see the LICENSE files there) instead of being downloaded from
@@ -27,13 +28,6 @@ export const serif = localFont({
 export const sans = localFont({
   src: [{ path: '../fonts/PublicSans-latin-variable.woff2', weight: '100 900', style: 'normal' }],
   variable: '--font-sans',
-  display: 'swap',
-  fallback: ['system-ui', 'sans-serif'],
-})
-
-/** The rest of the site (header, event page, admin…), set in app/layout.tsx. */
-export const inter = localFont({
-  src: [{ path: '../fonts/Inter-latin-variable.woff2', weight: '100 900', style: 'normal' }],
   display: 'swap',
   fallback: ['system-ui', 'sans-serif'],
 })

@@ -3,7 +3,7 @@
 import { useState, useEffect, Suspense } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { supabase } from '../../supabase'
-import Header from '../../components/Header'
+import SiteHeader from '@/app/components/site/SiteHeader'
 
 function OrgSignupInner() {
   const router = useRouter()
@@ -188,7 +188,7 @@ function OrgSignupInner() {
 
   const inputStyle = {
     width: '100%', border: '1.5px solid #e5e7eb', borderRadius: '8px',
-    padding: '10px 14px', fontFamily: 'sans-serif', fontSize: '13px',
+    padding: '10px 14px', fontFamily: 'var(--font-sans), system-ui, sans-serif', fontSize: '13px',
     color: '#1f2937', outline: 'none', background: 'white', marginBottom: '8px',
     boxSizing: 'border-box' as const
   }
@@ -198,17 +198,11 @@ function OrgSignupInner() {
   }
 
   if (emailSent) return (
-    <div style={{ minHeight: '100vh', background: '#fafaf8', fontFamily: 'sans-serif' }}>
-      <Header
-        rightSlot={
-          <a href="/" style={{ color: 'rgba(255,255,255,0.65)', fontSize: '13px', textDecoration: 'none' }}>
-            ← Calendar
-          </a>
-        }
-      />
+    <div style={{ minHeight: '100vh', background: '#fafaf8', fontFamily: 'var(--font-sans), system-ui, sans-serif' }}>
+      <SiteHeader />
       <div style={{ maxWidth: '480px', margin: '0 auto', padding: '80px 24px', textAlign: 'center' }}>
         <div style={{ fontSize: '48px', marginBottom: '16px' }}>📬</div>
-        <h1 style={{ fontFamily: 'Georgia,serif', fontSize: '26px', fontWeight: 900, color: '#1f2937', marginBottom: '12px' }}>
+        <h1 style={{ fontFamily: 'var(--font-serif), Georgia, serif', fontSize: '26px', fontWeight: 900, color: '#1f2937', marginBottom: '12px' }}>
           Check your email
         </h1>
         <p style={{ color: '#6b7280', fontSize: '15px', lineHeight: 1.6, marginBottom: '24px' }}>
@@ -223,7 +217,7 @@ function OrgSignupInner() {
   )
 
   return (
-    <div style={{ minHeight: '100vh', background: '#fafaf8', fontFamily: 'sans-serif' }}>
+    <div style={{ minHeight: '100vh', background: '#fafaf8', fontFamily: 'var(--font-sans), system-ui, sans-serif' }}>
 
       {showClaimWarning && (
         <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)', zIndex: 2000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '24px' }}>
@@ -254,16 +248,10 @@ function OrgSignupInner() {
         </div>
       )}
 
-      <Header
-        rightSlot={
-          <a href="/" style={{ color: 'rgba(255,255,255,0.65)', fontSize: '13px', textDecoration: 'none' }}>
-            ← Calendar
-          </a>
-        }
-      />
+      <SiteHeader />
 
       <div style={{ maxWidth: '560px', margin: '0 auto', padding: '40px 24px 80px' }}>
-        <h1 style={{ fontFamily: 'Georgia,serif', fontSize: '28px', fontWeight: 900, color: '#1f2937', marginBottom: '6px' }}>
+        <h1 style={{ fontFamily: 'var(--font-serif), Georgia, serif', fontSize: '28px', fontWeight: 900, color: '#1f2937', marginBottom: '6px' }}>
           Create Organization Account
         </h1>
         <p className="text-muted" style={{ fontSize: '14px', marginBottom: '32px' }}>

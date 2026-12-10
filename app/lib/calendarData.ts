@@ -13,6 +13,7 @@ import { createClient } from '@supabase/supabase-js'
 import { shapeEvents } from '../events'
 import { todayPT } from './dates'
 import type { CalEvent } from '../components/calendar/display'
+import type { FeaturedCandidate } from './featured'
 
 const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -93,4 +94,20 @@ export async function getCalendarEvents(place: CalendarPlace): Promise<{ events:
     if (!data || data.length < PAGE) break
   }
   return { events: shapeEvents(rows), fetchedAt }
+}
+
+/** The next 40 events for the homepage's featured cards (see app/lib/featured.ts). */
+export async function getFeaturedCandidates(place: CalendarPlace): Promise<FeaturedCandidate[]> {
+  const orParts = place.towns.flatMap(t => [`town.ilike.${t.name}`, `town.ilike.${t.slug}`]).join(',')
+  if (!orParts) return []
+  const { data, error } = await supabase
+    .from('events')
+    .select('id, title, date, time, organization, category, image_url')
+    .eq('status', 'approved')
+    .or(orParts)
+    .gte('date', todayPT())
+    .order('date', { ascending: true })
+    .limit(40)
+  if (error) throw new Error(`featured: ${error.message}`)
+  return (data || []) as FeaturedCandidate[]
 }

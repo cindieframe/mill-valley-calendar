@@ -2,7 +2,7 @@
 
 import { useState, useRef } from 'react'
 import { useRouter } from 'next/navigation'
-import Header from '../components/Header'
+import SiteHeader from '@/app/components/site/SiteHeader'
 import ReCAPTCHA from 'react-google-recaptcha'
 import { colors, fonts, radii } from '@/app/lib/tokens'
 
@@ -120,13 +120,7 @@ export default function PostOpportunity() {
 
   return (
     <div style={{ minHeight: '100vh', background: colors.pageBg, fontFamily: fonts.sans }}>
-      <Header
-        rightSlot={
-          <a href="/org/login" style={{ color: 'rgba(255,255,255,0.65)', fontSize: '13px', textDecoration: 'none' }}>
-            Org Login
-          </a>
-        }
-      />
+      <SiteHeader />
 
       <div style={{ maxWidth: '640px', margin: '0 auto', padding: '40px 24px 80px' }}>
         <h1 style={{ fontFamily: fonts.serif, fontSize: '32px', fontWeight: 700, color: colors.textPrimary, marginBottom: '6px', letterSpacing: '-0.5px' }}>

@@ -655,7 +655,7 @@ async function executeDelete(scope: 'this' | 'all') {
 
   const inputStyle = {
     width: '100%', border: '1.5px solid #e5e7eb', borderRadius: '8px',
-    padding: '8px 12px', fontFamily: 'sans-serif', fontSize: '13px',
+    padding: '8px 12px', fontFamily: 'var(--font-sans), system-ui, sans-serif', fontSize: '13px',
     color: '#1f2937', outline: 'none', background: 'white', marginBottom: '8px'
   }
 
@@ -668,14 +668,14 @@ async function executeDelete(scope: 'this' | 'all') {
     padding: '12px 24px', fontSize: '15px',
     color: active ? '#1a3d2b' : '#6b7280', cursor: 'pointer', background: 'none',
     border: 'none', borderBottom: active ? '2px solid #1a3d2b' : '2px solid transparent',
-    marginBottom: '-1.5px', fontFamily: 'sans-serif', display: 'inline-flex', alignItems: 'center', gap: '7px'
+    marginBottom: '-1.5px', fontFamily: 'var(--font-sans), system-ui, sans-serif', display: 'inline-flex', alignItems: 'center', gap: '7px'
   })
 
   const subTabStyle = (active: boolean): React.CSSProperties => ({
     padding: '7px 18px', borderRadius: '999px', border: '1.5px solid',
     borderColor: active ? '#1a3d2b' : '#e5e7eb', background: active ? '#1a3d2b' : 'white',
     color: active ? 'white' : '#6b7280', fontWeight: active ? 600 : 400,
-    fontSize: '13px', cursor: 'pointer', fontFamily: 'sans-serif'
+    fontSize: '13px', cursor: 'pointer', fontFamily: 'var(--font-sans), system-ui, sans-serif'
   })
 
   const labelStyle: React.CSSProperties = {
@@ -691,13 +691,13 @@ async function executeDelete(scope: 'this' | 'all') {
   // ─── Auth loading ─────────────────────────────────────────────────────────
 
   if (authLoading) return (
-    <div style={{ minHeight: '100vh', background: '#fafaf8', display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: 'sans-serif' }}>Loading…</div>
+    <div style={{ minHeight: '100vh', background: '#fafaf8', display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: 'var(--font-sans), system-ui, sans-serif' }}>Loading…</div>
   )
 
   // ─── Edit event view ──────────────────────────────────────────────────────
 
   if (editingEvent) return (
-    <div style={{ minHeight: '100vh', background: '#fafaf8', fontFamily: 'sans-serif' }}>
+    <div style={{ minHeight: '100vh', background: '#fafaf8', fontFamily: 'var(--font-sans), system-ui, sans-serif' }}>
 
       {/* Scope modal (save) */}
       {saveScopeModal === 'save' && (
@@ -726,14 +726,14 @@ async function executeDelete(scope: 'this' | 'all') {
       <header style={{ background: '#1a3d2b', padding: '14px 40px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
         <div>
           <span style={{ fontWeight: 800, fontSize: '22px', color: 'white', letterSpacing: '-1px' }}>town</span>
-          <span style={{ color: '#7EC8A4', fontFamily: 'Georgia, serif', fontStyle: 'italic', fontSize: '22px', fontWeight: 400 }}>stir</span>
+          <span style={{ color: '#7EC8A4', fontFamily: 'var(--font-serif), Georgia, serif', fontStyle: 'italic', fontSize: '22px', fontWeight: 400 }}>stir</span>
           <span style={{ fontSize: '12px', color: 'rgba(255,255,255,0.5)', marginLeft: '12px' }}>Edit Event</span>
         </div>
         <button onClick={() => setEditingEvent(null)} style={hdrBtn}>← Back</button>
       </header>
 
       <div style={{ maxWidth: '640px', margin: '0 auto', padding: '32px 24px 80px' }}>
-        <h1 style={{ fontFamily: 'Georgia,serif', fontSize: '24px', fontWeight: 900, color: '#1f2937', marginBottom: '8px' }}>Edit Event</h1>
+        <h1 style={{ fontFamily: 'var(--font-serif), Georgia, serif', fontSize: '24px', fontWeight: 900, color: '#1f2937', marginBottom: '8px' }}>Edit Event</h1>
         {editingEvent.recurrence_id && (
           <div style={{ background: '#fef9c3', border: '1.5px solid #fde68a', borderRadius: '8px', padding: '8px 14px', marginBottom: '20px', fontSize: '12px', color: '#92400e' }}>
             🔁 This event is part of a recurring series. You'll be asked whether to update just this event or all events in the series.
@@ -892,11 +892,11 @@ async function executeDelete(scope: 'this' | 'all') {
   // ─── Login view ───────────────────────────────────────────────────────────
 
   if (!authed) return (
-    <div style={{ minHeight: '100vh', background: '#fafaf8', display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: 'sans-serif' }}>
+    <div style={{ minHeight: '100vh', background: '#fafaf8', display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: 'var(--font-sans), system-ui, sans-serif' }}>
       <div style={{ background: 'white', borderRadius: '12px', padding: '40px', width: '360px', boxShadow: '0 4px 20px rgba(0,0,0,0.08)' }}>
         <div style={{ marginBottom: '24px', textAlign: 'center' }}>
           <span style={{ fontWeight: 800, fontSize: '24px', color: '#1a3d2b' }}>town</span>
-          <span style={{ color: '#7EC8A4', fontFamily: 'Georgia, serif', fontStyle: 'italic', fontSize: '22px', fontWeight: 400 }}>stir</span>
+          <span style={{ color: '#7EC8A4', fontFamily: 'var(--font-serif), Georgia, serif', fontStyle: 'italic', fontSize: '22px', fontWeight: 400 }}>stir</span>
           <p style={{ color: '#6b7280', fontSize: '14px', marginTop: '8px' }}>Admin Access</p>
         </div>
         {loginError && <div style={{ background: '#fee2e2', borderRadius: '8px', padding: '10px 14px', marginBottom: '16px', fontSize: '13px', color: '#dc2626' }}>⚠️ {loginError}</div>}
@@ -917,7 +917,7 @@ async function executeDelete(scope: 'this' | 'all') {
   // ─── Main admin view ──────────────────────────────────────────────────────
 
   return (
-    <div style={{ minHeight: '100vh', background: '#fafaf8', fontFamily: 'sans-serif' }}>
+    <div style={{ minHeight: '100vh', background: '#fafaf8', fontFamily: 'var(--font-sans), system-ui, sans-serif' }}>
 
       {/* Delete scope modal */}
       {saveScopeModal === 'delete' && (
@@ -949,7 +949,7 @@ async function executeDelete(scope: 'this' | 'all') {
             <h3 style={{ fontSize: '16px', fontWeight: 700, color: '#1f2937', marginBottom: '6px' }}>{noteModal.action === 'unpublished' ? '✕ Unpublish Event' : '✕ Reject Event'}</h3>
             <p style={{ fontSize: '13px', color: '#6b7280', marginBottom: '16px' }}>Optionally add a note for the org explaining why.</p>
             <textarea placeholder="e.g. Please update the event date and resubmit." value={noteText} onChange={e => setNoteText(e.target.value)}
-              style={{ width: '100%', border: '1.5px solid #e5e7eb', borderRadius: '8px', padding: '10px 12px', fontSize: '13px', fontFamily: 'sans-serif', outline: 'none', minHeight: '90px', resize: 'vertical', boxSizing: 'border-box' as const, marginBottom: '16px' }} />
+              style={{ width: '100%', border: '1.5px solid #e5e7eb', borderRadius: '8px', padding: '10px 12px', fontSize: '13px', fontFamily: 'var(--font-sans), system-ui, sans-serif', outline: 'none', minHeight: '90px', resize: 'vertical', boxSizing: 'border-box' as const, marginBottom: '16px' }} />
             <div style={{ display: 'flex', gap: '10px' }}>
               <button onClick={() => { setNoteModal(null); setNoteText('') }} style={{ flex: 1, background: '#f3f4f6', color: '#374151', border: 'none', padding: '11px', borderRadius: '999px', fontSize: '14px', fontWeight: 600, cursor: 'pointer' }}>Cancel</button>
               <button onClick={handleNoteConfirm} style={{ flex: 2, background: noteModal.action === 'unpublished' ? '#6b7280' : '#dc2626', color: 'white', border: 'none', padding: '11px', borderRadius: '999px', fontSize: '14px', fontWeight: 700, cursor: 'pointer' }}>{noteModal.action === 'unpublished' ? 'Confirm Unpublish' : 'Confirm Reject'}</button>
@@ -968,7 +968,7 @@ async function executeDelete(scope: 'this' | 'all') {
                 <label style={labelStyle}>Subject</label>
                 <input style={{ width: '100%', border: '1.5px solid #e5e7eb', borderRadius: '8px', padding: '10px 12px', fontSize: '13px', outline: 'none', marginBottom: '12px', boxSizing: 'border-box' as const }} placeholder="e.g. Welcome to Townstir!" value={messageSubject} onChange={e => setMessageSubject(e.target.value)} />
                 <label style={labelStyle}>Message</label>
-                <textarea placeholder="Write your message here…" value={messageBody} onChange={e => setMessageBody(e.target.value)} style={{ width: '100%', border: '1.5px solid #e5e7eb', borderRadius: '8px', padding: '10px 12px', fontSize: '13px', fontFamily: 'sans-serif', outline: 'none', minHeight: '120px', resize: 'vertical', boxSizing: 'border-box' as const, marginBottom: '16px' }} />
+                <textarea placeholder="Write your message here…" value={messageBody} onChange={e => setMessageBody(e.target.value)} style={{ width: '100%', border: '1.5px solid #e5e7eb', borderRadius: '8px', padding: '10px 12px', fontSize: '13px', fontFamily: 'var(--font-sans), system-ui, sans-serif', outline: 'none', minHeight: '120px', resize: 'vertical', boxSizing: 'border-box' as const, marginBottom: '16px' }} />
                 <div style={{ display: 'flex', gap: '10px' }}>
                   <button onClick={() => { setMessageModal(null); setMessageSubject(''); setMessageBody('') }} style={{ flex: 1, background: '#f3f4f6', color: '#374151', border: 'none', padding: '11px', borderRadius: '999px', fontSize: '14px', fontWeight: 600, cursor: 'pointer' }}>Cancel</button>
                   <button onClick={handleSendMessage} disabled={messageSending || !messageSubject || !messageBody} style={{ flex: 2, background: '#1a3d2b', color: 'white', border: 'none', padding: '11px', borderRadius: '999px', fontSize: '14px', fontWeight: 700, cursor: messageSending ? 'not-allowed' : 'pointer', opacity: messageSending || !messageSubject || !messageBody ? 0.7 : 1 }}>{messageSending ? 'Sending…' : 'Send Message'}</button>
@@ -983,11 +983,11 @@ async function executeDelete(scope: 'this' | 'all') {
         <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
           <div>
             <span style={{ fontWeight: 800, fontSize: '22px', color: 'white', letterSpacing: '-1px' }}>town</span>
-            <span style={{ color: '#7EC8A4', fontFamily: 'Georgia, serif', fontStyle: 'italic', fontSize: '22px', fontWeight: 400 }}>stir</span>
+            <span style={{ color: '#7EC8A4', fontFamily: 'var(--font-serif), Georgia, serif', fontStyle: 'italic', fontSize: '22px', fontWeight: 400 }}>stir</span>
           </div>
           {isSuperAdmin ? (
             <select value={selectedTown || ''} onChange={e => setSelectedTown(e.target.value || null)}
-              style={{ background: 'rgba(255,255,255,0.12)', border: '1px solid rgba(255,255,255,0.25)', color: 'rgba(255,255,255,0.9)', borderRadius: '6px', padding: '5px 10px', fontSize: '13px', fontFamily: 'sans-serif', cursor: 'pointer', outline: 'none' }}>
+              style={{ background: 'rgba(255,255,255,0.12)', border: '1px solid rgba(255,255,255,0.25)', color: 'rgba(255,255,255,0.9)', borderRadius: '6px', padding: '5px 10px', fontSize: '13px', fontFamily: 'var(--font-sans), system-ui, sans-serif', cursor: 'pointer', outline: 'none' }}>
               <option value=''>All Towns</option>
               {allTowns.map(t => <option key={t} value={t}>{t}{hiddenTowns.includes(t) ? ' (hidden)' : ''}</option>)}
             </select>
@@ -1006,7 +1006,7 @@ async function executeDelete(scope: 'this' | 'all') {
       </header>
 
       <div style={{ maxWidth: '900px', margin: '0 auto', padding: '32px 24px 80px' }}>
-        <h1 style={{ fontFamily: 'Georgia,serif', fontSize: '28px', fontWeight: 900, color: '#1f2937', marginBottom: '20px' }}>Admin</h1>
+        <h1 style={{ fontFamily: 'var(--font-serif), Georgia, serif', fontSize: '28px', fontWeight: 900, color: '#1f2937', marginBottom: '20px' }}>Admin</h1>
 
         <div style={{ display: 'flex', borderBottom: '1.5px solid #d1d5db', marginBottom: '24px' }}>
           <button style={secTabStyle(section === 'events')} onClick={() => setSection('events')}>
@@ -1142,7 +1142,7 @@ async function executeDelete(scope: 'this' | 'all') {
                           <select
                             value={ev.town || ''}
                             onChange={e => reassignEventTown(ev.id, e.target.value)}
-                            style={{ fontSize: '12px', border: '1px solid #e5e7eb', borderRadius: '6px', padding: '3px 8px', color: '#374151', background: 'white', cursor: 'pointer', fontFamily: 'sans-serif' }}>
+                            style={{ fontSize: '12px', border: '1px solid #e5e7eb', borderRadius: '6px', padding: '3px 8px', color: '#374151', background: 'white', cursor: 'pointer', fontFamily: 'var(--font-sans), system-ui, sans-serif' }}>
                             {!marinTowns.includes(ev.town) && ev.town && (
                               <option value={ev.town}>{ev.town}</option>
                             )}
@@ -1313,15 +1313,15 @@ async function executeDelete(scope: 'this' | 'all') {
                         <button onClick={() => window.open(`/org/${encodeURIComponent(org.name.toLowerCase().replace(/ /g, '-'))}`, '_blank')} style={{ background: 'white', color: '#6b7280', border: '1.5px solid #e5e7eb', padding: '9px 22px', borderRadius: '999px', fontWeight: 700, fontSize: '13px', cursor: 'pointer' }}>Preview</button>
                         <button onClick={() => setEditingOrg({ ...org })} style={{ background: '#1a3d2b', color: 'white', border: 'none', padding: '9px 22px', borderRadius: '999px', fontWeight: 700, fontSize: '13px', cursor: 'pointer' }}>Edit</button>
                         <button onClick={() => { setMessageModal(org); setMessageSubject(''); setMessageBody('') }} style={{ background: 'white', color: '#1a3d2b', border: '1.5px solid #1a3d2b', padding: '9px 22px', borderRadius: '999px', fontWeight: 700, fontSize: '13px', cursor: 'pointer' }}>Message</button>
-                        <button onClick={() => setOpenMenuId(openMenuId === org.id ? null : org.id)} style={{ background: 'white', color: '#6b7280', border: '1px solid #e5e7eb', padding: '9px 14px', borderRadius: '999px', fontWeight: 700, fontSize: '15px', cursor: 'pointer', lineHeight: 1, fontFamily: 'sans-serif' }}>···</button>
+                        <button onClick={() => setOpenMenuId(openMenuId === org.id ? null : org.id)} style={{ background: 'white', color: '#6b7280', border: '1px solid #e5e7eb', padding: '9px 14px', borderRadius: '999px', fontWeight: 700, fontSize: '15px', cursor: 'pointer', lineHeight: 1, fontFamily: 'var(--font-sans), system-ui, sans-serif' }}>···</button>
                         {openMenuId === org.id && (
                           <div style={{ position: 'absolute', right: 0, top: 'calc(100% + 4px)', background: 'white', border: '0.5px solid #e5e7eb', borderRadius: '10px', boxShadow: '0 4px 16px rgba(0,0,0,0.1)', zIndex: 100, minWidth: '180px', overflow: 'hidden' }}>
-                            <button onClick={() => { toggleVerify(org); setOpenMenuId(null) }} style={{ display: 'flex', alignItems: 'center', gap: '10px', width: '100%', padding: '10px 14px', fontSize: '13px', color: org.verified ? '#dc2626' : '#1f2937', background: 'none', border: 'none', cursor: 'pointer', textAlign: 'left', fontFamily: 'sans-serif' }}>
+                            <button onClick={() => { toggleVerify(org); setOpenMenuId(null) }} style={{ display: 'flex', alignItems: 'center', gap: '10px', width: '100%', padding: '10px 14px', fontSize: '13px', color: org.verified ? '#dc2626' : '#1f2937', background: 'none', border: 'none', cursor: 'pointer', textAlign: 'left', fontFamily: 'var(--font-sans), system-ui, sans-serif' }}>
                               <span style={{ width: '8px', height: '8px', borderRadius: '50%', flexShrink: 0, background: org.verified ? '#dc2626' : 'transparent', border: org.verified ? 'none' : '1px solid #d1d5db', display: 'inline-block' }} />
                               {org.verified ? 'Remove verification' : 'Verify org'}
                             </button>
                             <div style={{ height: '0.5px', background: '#f3f4f6', margin: '2px 0' }} />
-                            <button onClick={() => { toggleAggregator(org); setOpenMenuId(null) }} style={{ display: 'flex', alignItems: 'center', gap: '10px', width: '100%', padding: '10px 14px', fontSize: '13px', color: org.is_aggregator ? '#854F0B' : '#1f2937', background: 'none', border: 'none', cursor: 'pointer', textAlign: 'left', fontFamily: 'sans-serif' }}>
+                            <button onClick={() => { toggleAggregator(org); setOpenMenuId(null) }} style={{ display: 'flex', alignItems: 'center', gap: '10px', width: '100%', padding: '10px 14px', fontSize: '13px', color: org.is_aggregator ? '#854F0B' : '#1f2937', background: 'none', border: 'none', cursor: 'pointer', textAlign: 'left', fontFamily: 'var(--font-sans), system-ui, sans-serif' }}>
                               <span style={{ width: '8px', height: '8px', borderRadius: '50%', flexShrink: 0, background: org.is_aggregator ? '#854F0B' : 'transparent', border: org.is_aggregator ? 'none' : '1px solid #d1d5db', display: 'inline-block' }} />
                               {org.is_aggregator ? 'Remove Aggregator' : 'Mark as Aggregator'}
                             </button>
@@ -1345,7 +1345,7 @@ async function executeDelete(scope: 'this' | 'all') {
                               const blockedBy = [result.blocked?.domain, result.blocked?.placeId && 'Google place'].filter(Boolean).join(' + ')
                               alert(`Removed ${result.name}: ${result.eventsDeleted} event${result.eventsDeleted === 1 ? '' : 's'} deleted, ${result.feedsRemoved} feed${result.feedsRemoved === 1 ? '' : 's'} disconnected.` +
                                 (blockedBy ? `\nBlocked in ${result.town} Discovery by ${blockedBy}.` : `\nNo website or Google place on file, so Discovery blocks it by name only.`))
-                            }} style={{ display: 'flex', alignItems: 'center', gap: '10px', width: '100%', padding: '10px 14px', fontSize: '13px', color: '#dc2626', background: 'none', border: 'none', cursor: 'pointer', textAlign: 'left', fontFamily: 'sans-serif' }}>
+                            }} style={{ display: 'flex', alignItems: 'center', gap: '10px', width: '100%', padding: '10px 14px', fontSize: '13px', color: '#dc2626', background: 'none', border: 'none', cursor: 'pointer', textAlign: 'left', fontFamily: 'var(--font-sans), system-ui, sans-serif' }}>
                               Remove org
                             </button>
                           </div>

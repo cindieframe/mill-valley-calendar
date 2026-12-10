@@ -35,7 +35,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   return [
     { url: SITE, lastModified: new Date(), changeFrequency: 'daily', priority: 1.0 },
     ...townUrls,
-    { url: `${SITE}/volunteering`, changeFrequency: 'weekly', priority: 0.6 },
+    // /volunteering left out while that board is hidden (Dec 2026).
     ...eventUrls,
   ]
 }
