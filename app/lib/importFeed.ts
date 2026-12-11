@@ -324,10 +324,10 @@ export async function importFeed(params: { feedUrl: string; organization: string
       events = parseSquarespaceEvents(pageHtml, listUrl)
     }
 
-    // A Squarespace org with nothing upcoming is normal — keep the source connected
-    if (events.length === 0 && !isSquarespace) {
-      return respond({ error: 'No upcoming events found in feed' }, { status: 400 })
-    }
+    // Nothing upcoming is normal for seasonal orgs (e.g. Friends of Mt Tam in winter):
+    // a valid feed is still connected, and the daily sync picks up new events when
+    // they're posted. (The "removed by source" check below needs a non-empty feed.)
+    const emptyFeed = events.length === 0
 
     const { data: matchingOrg } = await supabase
       .from('organizations')
@@ -405,6 +405,7 @@ export async function importFeed(params: { feedUrl: string; organization: string
     let skipped = 0
     let updated = 0
     let restored = 0
+    let adopted = 0     // events from AI / by hand that this feed took over
     let descriptionsFixed = 0
     // First saved description that is shorter than the feed's but NOT its start —
     // reported so a mismatch (e.g. text cleaned differently) is visible, not silent.
@@ -494,15 +495,25 @@ export async function importFeed(params: { feedUrl: string; organization: string
 
         const { data: existingEvents } = await supabase
           .from('events')
-          .select('id, ical_uid, description')
+          .select('id, ical_uid, description, feed_id')
           .eq('title', ev.summary)
           .eq('date', ev.dateStr)
+          .eq('town', town)
           .limit(1)
 
         if (existingEvents && existingEvents.length > 0) {
-          // Event imported earlier without a source ID (e.g. the old Squarespace
-          // importer) — attach the ID so future schedule changes sync to it.
           const match = existingEvents[0]
+          // Same event already here from AI extraction, a form, or an older importer
+          // (no feed): this feed takes it over — source ID + feed link — so it isn't
+          // listed twice and future syncs keep it current. Status and any edits stay.
+          // Never takes an event that belongs to another feed.
+          if (match.feed_id == null && feedId != null && !match.ical_uid && ev.uid) {
+            const { error: adoptError } = await supabase
+              .from('events')
+              .update({ ical_uid: ev.uid, feed_id: feedId })
+              .eq('id', match.id)
+            if (!adoptError) { adopted++; match.ical_uid = ev.uid }
+          }
           sample(ev, 'title + date', match.description)
           if (ev.description && isTruncatedVersion(match.description, ev.description)) {
             const { error: descError } = await supabase.from('events').update({ description: ev.description }).eq('id', match.id)
@@ -634,7 +645,7 @@ export async function importFeed(params: { feedUrl: string; organization: string
 
     await supabase
       .from('organizations')
-      .upsert([{ name: organization, website_url: sourceUrl || null, town }], {
+      .upsert([{ name: organization, town }], {
         onConflict: 'name',
         ignoreDuplicates: true,
       })
@@ -652,6 +663,8 @@ export async function importFeed(params: { feedUrl: string; organization: string
       town,
       hidden,
       restored,
+      adopted,
+      emptyFeed,
       descriptionsFixed,
       descriptionsAdded: details.added,
       descriptionsNotFound: details.notFound,

@@ -2,9 +2,13 @@ import { NextRequest, NextResponse } from 'next/server'
 import { supabaseAdmin } from '../../lib/supabaseAdmin'
 import { requireAdmin, canManageTown, forbiddenTown } from '../../lib/adminAuth'
 
-// Admin → Import → AI tab → Saved Sources → Delete.
-// Deletes the organizations row only (its events stay). Orgs with a login are
-// refused here — use Organizations → ··· → Remove org instead.
+// Admin → Import → AI tab → Saved Sources → "Stop AI source".
+// Stops AI extraction for an organization: clears its source pages
+// (website_url + extra_urls), which is what lists it under Saved Sources.
+// The organization itself, its login, and its events all stay. Its site is
+// kept in `website` so Discovery still recognizes it.
+// (This used to delete the whole organizations row; Remove org under
+// Organizations is the way to remove an organization entirely.)
 export async function POST(request: NextRequest) {
   const auth = await requireAdmin(request)
   if (auth.response) return auth.response
@@ -14,24 +18,25 @@ export async function POST(request: NextRequest) {
 
     const { data: org } = await supabaseAdmin
       .from('organizations')
-      .select('id, town, user_id')
+      .select('id, name, town, website, website_url')
       .eq('id', id)
       .maybeSingle()
     if (!org) return NextResponse.json({ error: 'Source not found' }, { status: 404 })
     if (!(await canManageTown(auth.admin, org.town))) return forbiddenTown(org.town)
-    if (org.user_id) {
-      return NextResponse.json({ error: 'This organization has its own login, so it can’t be deleted here.' }, { status: 409 })
-    }
 
     const { error } = await supabaseAdmin
       .from('organizations')
-      .delete()
+      .update({
+        website_url: null,
+        extra_urls: [],
+        ...(org.website ? {} : { website: org.website_url }),
+      })
       .eq('id', id)
 
     if (error) return NextResponse.json({ error: error.message }, { status: 500 })
 
-    return NextResponse.json({ success: true })
-  } catch (error) {
+    return NextResponse.json({ success: true, name: org.name })
+  } catch {
     return NextResponse.json({ error: 'Something went wrong' }, { status: 500 })
   }
 }

@@ -145,6 +145,7 @@ export default function ImportPage() {
         `${data.imported} new`,
         data.updated ? `${data.updated} updated` : '',
         data.restored ? `${data.restored} restored` : '',
+        data.adopted ? `${data.adopted} already listed now linked to this feed` : '',
         data.hidden ? `${data.hidden} hidden (no longer in the feed)` : '',
         data.descriptionsAdded ? `${data.descriptionsAdded} description${data.descriptionsAdded === 1 ? '' : 's'} added from event pages` : '',
         data.descriptionsNotFound ? `${data.descriptionsNotFound} still without a description` : '',
@@ -264,6 +265,7 @@ export default function ImportPage() {
   }
 
   async function handleDeleteSource(org: any) {
+    if (!confirm(`Stop the AI source for "${org.name}"?\n\nTownstir stops reading its pages. The organization and its events stay. Use this when the org now has a connected feed, or its page has no events.`)) return
     setDeletingId(org.id)
     try {
       const response = await authFetch('/api/delete-source', {
@@ -275,7 +277,7 @@ export default function ImportPage() {
       if (data.error) alert(data.error)
       else await loadSavedSources()
     } catch {
-      console.error('Delete failed')
+      console.error('Stop AI source failed')
     }
     setDeletingId(null)
   }
@@ -531,7 +533,7 @@ export default function ImportPage() {
                         </button>
                         <button onClick={() => handleDeleteSource(org)} disabled={deletingId === org.id}
                           style={{ background: 'white', color: '#dc2626', border: '1.5px solid #dc2626', padding: '8px 16px', borderRadius: '999px', fontSize: '12px', fontWeight: 700, cursor: deletingId === org.id ? 'not-allowed' : 'pointer', opacity: deletingId === org.id ? 0.7 : 1, whiteSpace: 'nowrap' as const }}>
-                          {deletingId === org.id ? 'Deleting…' : 'Delete'}
+                          {deletingId === org.id ? 'Stopping…' : 'Stop AI source'}
                         </button>
                         <button onClick={() => handleReextract(org)} disabled={reextractingId === org.id}
                           style={{ background: '#1a3d2b', color: 'white', border: 'none', padding: '8px 16px', borderRadius: '999px', fontSize: '12px', fontWeight: 700, cursor: reextractingId === org.id ? 'not-allowed' : 'pointer', opacity: reextractingId === org.id ? 0.7 : 1, whiteSpace: 'nowrap' as const }}>
@@ -634,6 +636,8 @@ export default function ImportPage() {
                   <strong>{icalResult.skipped}</strong> skipped &nbsp;·&nbsp;
                   <strong>{icalResult.total}</strong> total in {icalResult.source === 'file' ? 'file' : 'feed'}
                   {icalResult.descriptionsFixed > 0 && <> &nbsp;·&nbsp; <strong>{icalResult.descriptionsFixed}</strong> cut-off descriptions fixed</>}
+                  {icalResult.adopted > 0 && <> &nbsp;·&nbsp; <strong>{icalResult.adopted}</strong> already listed (from AI or by hand) now linked to this feed</>}
+                  {icalResult.emptyFeed && <><br />Connected, but the feed has no upcoming events right now. It syncs daily, so new events appear when the organization posts them.</>}
                 </div>
                 {icalResult.descriptionSamples?.length > 0 && (
                   <details style={{ background: 'white', border: '1px solid #d1d5db', borderRadius: '8px', padding: '10px 14px', marginBottom: '12px', fontSize: '12px', color: '#374151' }}>

@@ -117,7 +117,7 @@ export async function POST(request: NextRequest) {
     ] = await Promise.all([
       supabase.from('ical_feeds').select('url, organization'),
       supabase.from('events').select('organization').eq('status', 'approved').eq('town', town),
-      supabase.from('organizations').select('name, website_url, last_extracted_at, place_id'),
+      supabase.from('organizations').select('name, website_url, website, last_extracted_at, place_id'),
       supabase.from('blocked_orgs').select('place_id, domain, name, town'),
     ])
 
@@ -135,8 +135,10 @@ export async function POST(request: NextRequest) {
     const knownPlaceIds = new Set((existingOrgs || []).map((o: any) => o.place_id).filter(Boolean))
     const feedOrgNames = new Set((existingFeeds || []).map((f: any) => f.organization?.toLowerCase()))
     const existingOrgWebsites = new Set(
-      (existingOrgs || []).map((o: any) => {
-        try { return getBaseDomain(o.website_url) } catch { return null }
+      // website_url = an AI source page; website = the org's site (kept when its
+      // AI source is stopped, e.g. because it now has a connected feed).
+      (existingOrgs || []).flatMap((o: any) => [o.website_url, o.website]).map((u: any) => {
+        try { return u ? getBaseDomain(u) : null } catch { return null }
       }).filter(Boolean)
     )
     const extractedOrgWebsites = new Set(
