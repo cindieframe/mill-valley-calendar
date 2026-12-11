@@ -1,16 +1,16 @@
-// A small drawing above the town name — Townstir's personality without
-// depending on event photos. One drawing per town; towns without one show nothing.
-// The SVG is a wide, shallow band (viewBox 1100 × 64, y 36–100) cropped from the
-// center on narrow screens (preserveAspectRatio "xMidYMax slice"), so the key
-// shapes sit in the middle.
+// A town's landmark, drawn as one solid silhouette sitting on the double rule
+// under the town name (computer screens only — phones show no drawing, so no
+// text ever sits on top of it). One drawing per town; towns without one show
+// nothing and the masthead is simply shorter.
 //
-// Mill Valley: stand-in until an illustrator's drawing exists — Mt. Tamalpais's
-// ridge with its double summit, a band of fog, and redwood groves.
+// Mill Valley: Mt. Tamalpais as seen from town — the long ridge, West and
+// Middle Peaks, East Peak — with a small redwood grove. Stand-in until an
+// illustrator's drawing exists; keep the same box (640 × 120) and colors.
 
 import s from './calendar.module.css'
 
-const DARK = '#2E6B47'
-const MID = '#4F8A63'
+const MID = '#2E6B47'  // mountain — Townstir green
+const DARK = '#1F4A33' // redwoods — logo green
 
 /** A redwood: narrow, tiered, slightly ragged silhouette with a short trunk. */
 function redwood(cx: number, top: number, w: number, tiers = 5) {
@@ -43,25 +43,16 @@ function Grove({ trees }: { trees: [number, number, number, string][] }) {
   return <>{trees.map(([cx, top, w, color], i) => <path key={i} d={redwood(cx, top, w)} fill={color} />)}</>
 }
 
+const TAM = 'M0 120 C70 118 125 94 170 80 C200 72 222 60 240 54 C248 51 254 52 262 57 C270 61 278 60 288 53 C298 46 308 45 318 51 C326 56 334 56 344 48 C356 38 366 30 374 27 C378 25.5 381 25.5 384 27 C392 29 400 34 412 44 C436 62 470 76 520 86 C560 94 600 98 640 100 L640 120 Z'
+
 function MillValley() {
   return (
     <>
-      {/* Far hills, palest */}
-      <path d="M0 86 C120 82 220 78 300 76 C360 74 380 70 420 66 L420 100 L0 100 Z M700 74 C780 70 860 66 940 68 C1010 70 1060 74 1100 76 L1100 100 L700 100 Z" fill="#EAF2EC" />
-      {/* Mt. Tam — long ridge rising to its double summit */}
-      <path d="M0 90 C150 87 300 81 400 70 C450 65 478 56 506 48 C518 44 528 45 536 50 C544 55 552 54 562 49 C574 43 588 45 602 52 C650 68 760 77 900 83 C980 86 1050 88 1100 88 L1100 100 L0 100 Z" fill="#D6E7DB" />
-      <path d="M0 90 C150 87 300 81 400 70 C450 65 478 56 506 48 C518 44 528 45 536 50 C544 55 552 54 562 49 C574 43 588 45 602 52 C650 68 760 77 900 83 C980 86 1050 88 1100 88" fill="none" stroke="#86AF94" strokeWidth="1.4" strokeLinecap="round" />
-      {/* Fog drifting along the flank */}
-      <path d="M360 76 C400 72 440 73 470 70 C500 67 520 70 548 68 C580 66 610 70 650 72 C680 74 700 76 720 76 C680 79 600 78 540 78 C470 78 410 80 360 76 Z" fill="#FFFFFF" opacity="0.85" />
-      <path d="M600 81 C640 79 690 80 740 82 C700 84 650 84 600 81 Z" fill="#FFFFFF" opacity="0.7" />
-      {/* Nearer hills */}
-      <path d="M0 95 C200 91 400 92 560 95 C720 98 900 91 1100 95 L1100 100 L0 100 Z" fill="#BCD6C3" />
-      {/* Redwood groves */}
-      <Grove trees={[
-        [62, 62, 14, MID], [80, 52, 18, DARK], [98, 64, 13, DARK], [114, 70, 11, MID],
-        [312, 72, 11, MID], [326, 62, 14, DARK], [340, 74, 10, MID],
-        [968, 70, 11, MID], [984, 56, 17, DARK], [1002, 64, 14, DARK], [1018, 72, 10, MID],
-      ]} />
+      <path d={TAM} fill={MID} />
+      {/* redwoods: drawn on the 0–100 grid, moved down so they stand on the rule */}
+      <g transform="translate(-40 20)">
+        <Grove trees={[[560, 48, 20, DARK], [582, 34, 24, DARK], [604, 52, 18, DARK], [620, 60, 14, DARK]]} />
+      </g>
     </>
   )
 }
@@ -70,11 +61,16 @@ const ART: Record<string, () => React.ReactElement> = {
   'mill-valley': MillValley,
 }
 
+/** True when the town has a drawing (the masthead leaves room for it). */
+export function hasTownArt(townSlug: string) {
+  return townSlug in ART
+}
+
 export default function TownArt({ townSlug }: { townSlug: string }) {
   const Drawing = ART[townSlug]
   if (!Drawing) return null
   return (
-    <svg className={s.townArt} viewBox="0 36 1100 64" preserveAspectRatio="xMidYMax slice" aria-hidden="true" focusable="false">
+    <svg className={s.townArt} viewBox="0 0 640 120" preserveAspectRatio="xMaxYMax meet" aria-hidden="true" focusable="false">
       <Drawing />
     </svg>
   )

@@ -22,7 +22,7 @@ import SiteHeader from '../site/SiteHeader'
 import EventRow from './EventRow'
 import PickDates from './PickDates'
 import TownMenu from './TownMenu'
-import TownArt from './TownArt'
+import TownArt, { hasTownArt } from './TownArt'
 import type { Town } from '../../lib/calendarData'
 import { type CalEvent, dayHeading, daysAhead, hasEnded, hasMusic, isFree, normalizeCat, rangeLabel } from './display'
 import s from './calendar.module.css'
@@ -329,9 +329,10 @@ export default function CalendarV2({ townSlug, townName, isCounty, events, towns
       <SiteHeader townSlug={townSlug} townName={townName} active="events" onPostEvent={() => t('post_event_clicked')} />
 
       <main className={s.wrap}>
-        <section className={s.masthead}>
-          <TownArt townSlug={townSlug} />
+        <section className={`${s.masthead} ${hasTownArt(townSlug) ? s.mastheadArt : ''}`}>
           <div className={s.townRow}>
+            <TownArt townSlug={townSlug} />
+            <div className={s.townHead}>
             <h1 className={s.townName}>{townName}</h1>
             <div className={s.townMenuWrap}>
               <button className={s.changeTown} data-town-button aria-expanded={townPanel} aria-haspopup="dialog" onClick={() => setTownPanel(o => !o)}>
@@ -339,6 +340,7 @@ export default function CalendarV2({ townSlug, townName, isCounty, events, towns
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
               </button>
               {townPanel && <TownMenu towns={towns} current={townSlug} onPick={goToTown} onClose={closeTownMenu} />}
+            </div>
             </div>
           </div>
 

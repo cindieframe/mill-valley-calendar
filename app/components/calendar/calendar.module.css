@@ -11,11 +11,20 @@
 .page button { font-family: inherit; }
 
 /* ── Masthead ── */
-.masthead { padding-top: 24px; }
-.townArt { display: block; width: 100%; height: 60px; margin-bottom: 14px; }
-.townRow { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; padding-bottom: 16px; border-bottom: 4px double var(--ink); }
-.townName { margin: 0; font: 600 44px/1.05 var(--font-serif), Georgia, serif; letter-spacing: -0.6px; }
-.changeTown { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 16px; border: 2px solid var(--ink); border-radius: 6px; background: var(--paper); color: var(--ink); font-weight: 700; font-size: 15px; cursor: pointer; }
+/* Town name + Change town over a double rule. A town with a drawing
+   (TownArt) gets a taller row with its landmark standing on the rule at the
+   right; towns without one get a shorter masthead. */
+.masthead { padding-top: 22px; }
+.mastheadArt { padding-top: 6px; }
+.townRow { position: relative; display: flex; align-items: flex-end; padding-bottom: 16px; border-bottom: 4px double var(--ink); }
+.mastheadArt .townRow { min-height: 78px; padding-bottom: 10px; }
+.townHead { position: relative; display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+.townArt { position: absolute; right: 0; bottom: 0; width: min(560px, 52%); height: 78px; pointer-events: none; }
+.townName { margin: 0; font: 600 36px/1.05 var(--font-serif), Georgia, serif; letter-spacing: -0.5px; }
+.changeTown { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 16px; border: 1.5px solid var(--border); border-radius: 8px; background: var(--paper); color: var(--ink); font-weight: 600; font-size: 15px; cursor: pointer; }
+/* Quieter than the town name: a secondary control, same outline as the category buttons. */
+@media (hover: hover) { .changeTown:hover { background: var(--tint); } }
+.changeTown[aria-expanded="true"] { border-color: var(--ink); }
 /* Change town menu (floats over the page) */
 .townMenuWrap { position: relative; }
 .townMenu { position: absolute; top: calc(100% + 8px); left: 0; z-index: 40; width: 300px; max-width: calc(100vw - 32px); background: var(--paper); border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 12px 32px rgba(28,27,24,.16); overflow: hidden; }
@@ -87,14 +96,16 @@
 
 /* ── List ── */
 .list { padding-bottom: 64px; }
-.day { margin: 14px 0 0; padding: 10px 0 8px; border-top: 2px solid var(--ink); border-bottom: 1px solid var(--rule); font: 600 26px var(--font-serif), Georgia, serif; }
+.day { margin: 14px 0 0; padding: 10px 0 8px; border-top: 1.5px solid var(--ink); font: 600 22px var(--font-serif), Georgia, serif; }
 .item { border-bottom: 1px solid var(--rule-light); }
+/* The next day's heading rule follows; skip the divider under a day's last event. */
+.item:last-child { border-bottom: 0; }
 .itemOpen { background: var(--tint); }
 .row { display: grid; grid-template-columns: 112px minmax(0, 1fr) 150px; gap: 22px; width: 100%; padding: 15px 4px; border: 0; background: transparent; text-align: left; color: inherit; cursor: pointer; }
 /* Hover only on devices with a mouse — on phones a tap 'sticks' as hover. */
 @media (hover: hover) { .row:hover { background: var(--tint); } }
 .row:focus-visible { outline: 3px solid var(--ink); outline-offset: -3px; }
-.left { display: block; padding: 3px 14px 0 0; border-right: 1px solid var(--rule-light); }
+.left { display: block; padding: 3px 14px 0 0; }
 .mid { display: block; min-width: 0; }
 .right { display: flex; flex-direction: column; gap: 6px; padding-top: 4px; }
 .when { display: block; }
@@ -139,11 +150,12 @@
 
 /* ── Phone ── */
 @media (max-width: 720px) {
-  .masthead { padding-top: 14px; }
-  .townArt { height: 44px; margin-bottom: 10px; }
-  .townRow { justify-content: space-between; gap: 10px; padding-bottom: 12px; }
+  .masthead, .mastheadArt { padding-top: 14px; }
+  .townArt { display: none; }
+  .townRow, .mastheadArt .townRow { min-height: 0; padding-bottom: 12px; }
+  .townHead { width: 100%; justify-content: space-between; gap: 10px; }
   .townMenu { left: auto; right: 0; }
-  .townName { font-size: 30px; }
+  .townName { font-size: 28px; }
   .changeTown { min-height: 40px; font-size: 14px; padding: 0 12px; }
   .search { margin-top: 12px; }
   .filters { display: block; margin-top: 10px; }
@@ -153,7 +165,7 @@
   .shortLabel { display: inline; }
   .phoneFilters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
   .countRow { margin-top: 14px; font-size: 14px; }
-  .day { font-size: 21px; margin-top: 10px; padding: 8px 0 6px; }
+  .day { font-size: 20px; margin-top: 10px; padding: 8px 0 6px; }
 
   /* Event row: stacked. Wrappers dissolve so parts can be re-placed. */
   .row { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "when cats" "title title" "meta meta" "desc desc" "free free"; column-gap: 10px; row-gap: 0; padding: 12px 0; }
