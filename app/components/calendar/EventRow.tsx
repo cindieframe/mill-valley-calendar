@@ -8,7 +8,7 @@ import Link from 'next/link'
 import { useEffect, useRef, useState } from 'react'
 import { googleCalendarUrl, eventIcsUrl, eventPageUrl } from '../../lib/calendar'
 import {
-  type CalEvent, eventLabels, isFree, needsSignup, plainText, shortDay, tidyTitle,
+  type CalEvent, cleanAddress, cleanDesc, eventLabels, isFree, needsSignup, shortDay, shortPlace, tidyTitle,
   timeLabel, whenLong, mapsUrl, townLabel,
 } from './display'
 import s from './calendar.module.css'
@@ -24,10 +24,13 @@ export default function EventRow({ ev, isOpen, showTown, onToggle, onAction }: {
   const [copied, setCopied] = useState(false)
   const calRef = useRef<HTMLDivElement>(null)
   const panelId = `event-${ev.id}-details`
-  const desc = plainText(ev.description)
+  const desc = cleanDesc(ev.description)
+  const place = shortPlace(ev)
   const labels = eventLabels(ev)
   const free = isFree(ev)
-  const where = [ev.location, ev.address && ev.address !== ev.location ? ev.address : null].filter(Boolean).join(' · ')
+  const loc = cleanAddress(ev.location)
+  const addr = cleanAddress(ev.address)
+  const where = [loc, addr && addr !== loc ? addr : null].filter(Boolean).join(' · ')
   const directions = mapsUrl(ev)
   const cost = ev.cost?.trim() || (free ? 'Free' : '')
   const website = ev.website && /^https?:\/\//i.test(ev.website) ? ev.website : null
@@ -67,8 +70,8 @@ export default function EventRow({ ev, isOpen, showTown, onToggle, onAction }: {
           <span className={s.meta}>
             {showTown && ev.town && <><span className={s.townTag}>{townLabel(ev.town)}</span> <span className={s.sep}>·</span> </>}
             {ev.organization && <span className={s.org}>{ev.organization}</span>}
-            {ev.organization && ev.location && <> <span className={s.sep}>·</span> </>}
-            {ev.location}
+            {ev.organization && place && <> <span className={s.sep}>·</span> </>}
+            {place}
             {needsSignup(ev) && <> <span className={s.sep}>·</span> <span className={s.note}>Sign-up required</span></>}
           </span>
           {desc && !isOpen && <span className={s.desc}>{desc}</span>}

@@ -112,6 +112,30 @@ export function plainText(s: string | null | undefined): string {
   return (s || '').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim()
 }
 
+/** Description text for the list and details: plain text without a leading bullet. */
+export function cleanDesc(s: string | null | undefined): string {
+  return plainText(s).replace(/^[•·*–-]\s*/, '')
+}
+
+/** Drop a trailing ", United States" / ", USA" from an address. */
+export function cleanAddress(s: string | null | undefined): string {
+  return (s || '').replace(/,?\s*(United States( of America)?|USA)\.?\s*$/i, '').replace(/\s+,/g, ',').trim()
+}
+
+const sameName = (a: string, b: string) => a.toLowerCase().replace(/[^a-z0-9]/g, '') === b.toLowerCase().replace(/[^a-z0-9]/g, '')
+
+/**
+ * The place as shown in the list row: just its name (the part before the first
+ * comma), and nothing when it only repeats the organization. The full address
+ * stays in the opened details and the Directions link.
+ */
+export function shortPlace(ev: CalEvent): string {
+  const name = (ev.location || '').split(',')[0].trim()
+  if (!name) return ''
+  if (ev.organization && sameName(name, ev.organization)) return ''
+  return name
+}
+
 export function mapsUrl(ev: CalEvent): string | null {
   const place = ev.address || ev.location
   if (!place) return null
