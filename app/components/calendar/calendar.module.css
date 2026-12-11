@@ -114,6 +114,8 @@
 .list { padding-bottom: 64px; }
 .day { margin: 14px 0 0; padding: 10px 0 8px; border-top: 1.5px solid var(--ink); font: 600 22px var(--font-serif, Georgia), Georgia, serif; }
 .item { border-bottom: 1px solid var(--rule-light); }
+/* The next day's heading rule follows; skip the divider under a day's last event. */
+.item:last-child { border-bottom: 0; }
 .itemOpen { background: var(--tint); }
 .row { display: grid; grid-template-columns: 112px minmax(0, 1fr) 150px; gap: 22px; width: 100%; padding: 15px 4px; border: 0; background: transparent; text-align: left; color: inherit; cursor: pointer; }
 /* Hover only on devices with a mouse — on phones a tap 'sticks' as hover. */
