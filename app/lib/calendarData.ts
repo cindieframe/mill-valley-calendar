@@ -61,6 +61,19 @@ export async function getPlace(slug: string): Promise<CalendarPlace | null> {
   return { slug: key, name: data.name, isCounty: false, towns: [data as Town] }
 }
 
+const townNames = (place: CalendarPlace) => [...new Set(place.towns.map(t => t.name).filter(Boolean))]
+
+/**
+ * Run a Supabase query, retrying once after a short pause if it errors (e.g.
+ * a statement timeout while many pages are built at once during a deploy).
+ */
+async function withRetry<T extends { error: unknown }>(run: () => PromiseLike<T>): Promise<T> {
+  const first = await run()
+  if (!first.error) return first
+  await new Promise(r => setTimeout(r, 800))
+  return run()
+}
+
 /** Every slug that has a calendar page — pre-built at deploy time. */
 export async function getAllPlaceSlugs(): Promise<string[]> {
   const { data, error } = await supabase.from('towns').select('slug')
@@ -70,25 +83,27 @@ export async function getAllPlaceSlugs(): Promise<string[]> {
 
 /**
  * Approved events from today (Pacific) on, for one town or every town in a
- * county. Events are stored with the town's name ("Mill Valley") or its slug
- * ("mill-valley"), so both are matched. fetchedAt = when they were loaded.
+ * county. The enforce_town trigger stores every event's town as the exact
+ * name from the towns table, so an exact match is enough — and, unlike the
+ * old case-insensitive match, it can use the events_calendar_idx index
+ * (supabase/migrations/2026-12-11_calendar_index.sql). fetchedAt = when loaded.
  */
 export async function getCalendarEvents(place: CalendarPlace): Promise<{ events: CalEvent[]; fetchedAt: number }> {
   const fetchedAt = Date.now()
-  const orParts = place.towns.flatMap(t => [`town.ilike.${t.name}`, `town.ilike.${t.slug}`]).join(',')
-  if (!orParts) return { events: [], fetchedAt }
+  const names = townNames(place)
+  if (!names.length) return { events: [], fetchedAt }
   const today = todayPT(new Date(fetchedAt))
   const rows: CalEvent[] = []
   for (let from = 0; ; from += PAGE) {
-    const { data, error } = await supabase
+    const { data, error } = await withRetry(() => supabase
       .from('events')
       .select(CAL_COLUMNS)
       .eq('status', 'approved')
-      .or(orParts)
+      .in('town', names)
       .gte('date', today)
       .order('date', { ascending: true })
       .order('id', { ascending: true })   // stable order so pages don't overlap
-      .range(from, from + PAGE - 1)
+      .range(from, from + PAGE - 1))
     if (error) throw new Error(`events: ${error.message}`)
     rows.push(...((data || []) as unknown as CalEvent[]))
     if (!data || data.length < PAGE) break
@@ -98,16 +113,16 @@ export async function getCalendarEvents(place: CalendarPlace): Promise<{ events:
 
 /** The next 40 events for the homepage's featured cards (see app/lib/featured.ts). */
 export async function getFeaturedCandidates(place: CalendarPlace): Promise<FeaturedCandidate[]> {
-  const orParts = place.towns.flatMap(t => [`town.ilike.${t.name}`, `town.ilike.${t.slug}`]).join(',')
-  if (!orParts) return []
-  const { data, error } = await supabase
+  const names = townNames(place)
+  if (!names.length) return []
+  const { data, error } = await withRetry(() => supabase
     .from('events')
     .select('id, title, date, time, organization, category, image_url')
     .eq('status', 'approved')
-    .or(orParts)
+    .in('town', names)
     .gte('date', todayPT())
     .order('date', { ascending: true })
-    .limit(40)
+    .limit(40))
   if (error) throw new Error(`featured: ${error.message}`)
   return (data || []) as FeaturedCandidate[]
 }
