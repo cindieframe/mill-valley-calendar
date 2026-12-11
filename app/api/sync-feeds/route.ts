@@ -54,7 +54,7 @@ export async function GET(request: NextRequest) {
         .update({ last_synced: new Date().toISOString() })
         .eq('id', feed.id)
 
-      results.push({ org: orgNameToUse, imported: data.imported, skipped: data.skipped, hidden: data.hidden, restored: data.restored, descriptionsFixed: data.descriptionsFixed, descriptionMismatch: data.descriptionMismatch, error: data.error })
+      results.push({ org: orgNameToUse, imported: data.imported, skipped: data.skipped, hidden: data.hidden, restored: data.restored, descriptionsFixed: data.descriptionsFixed, descriptionsAdded: data.descriptionsAdded, descriptionsNotFound: data.descriptionsNotFound, descriptionMismatch: data.descriptionMismatch, error: data.error })
     } catch (err) {
       results.push({ org: feed.organization, error: 'Failed' })
     }

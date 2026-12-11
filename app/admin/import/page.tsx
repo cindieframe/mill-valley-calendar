@@ -132,6 +132,38 @@ export default function ImportPage() {
     setBusyFeedId(null)
   }
 
+  // Re-import one feed now, with the URL it's connected with (same as the daily sync).
+  async function syncFeed(feed: any) {
+    setBusyFeedId(feed.id)
+    setFeedNotice('')
+    setFeedsError('')
+    const data = await adminPost('/api/admin/feeds/sync', { id: feed.id })
+    if (data.error) {
+      setFeedsError(`${feed.organization}: ${data.error}`)
+    } else {
+      const parts = [
+        `${data.imported} new`,
+        data.updated ? `${data.updated} updated` : '',
+        data.restored ? `${data.restored} restored` : '',
+        data.hidden ? `${data.hidden} hidden (no longer in the feed)` : '',
+        data.descriptionsAdded ? `${data.descriptionsAdded} description${data.descriptionsAdded === 1 ? '' : 's'} added from event pages` : '',
+        data.descriptionsNotFound ? `${data.descriptionsNotFound} still without a description` : '',
+      ].filter(Boolean)
+      setFeedNotice(`Synced "${feed.organization}": ${parts.join(' · ')}.${data.imported ? ' New events are in the Moderation Queue.' : ''}`)
+      await loadFeeds()
+    }
+    setBusyFeedId(null)
+  }
+
+  async function copyFeedUrl(feed: any) {
+    try {
+      await navigator.clipboard.writeText(feed.url)
+      setFeedNotice(`Copied the feed address for "${feed.organization}".`)
+    } catch {
+      setFeedNotice(feed.url)
+    }
+  }
+
   async function removeFeed(feed: any) {
     const n = feed.upcoming.approved + feed.upcoming.pending
     if (!confirm(`Remove the feed for "${feed.organization}"?\n\nThis disconnects the feed and deletes its ${n} upcoming event${n === 1 ? '' : 's'}. Reconnecting it later brings them back.`)) return
@@ -649,7 +681,7 @@ export default function ImportPage() {
           </button>
         </div>
         <p style={{ fontSize: '12px', color: '#9ca3af', margin: '0 0 16px' }}>
-          Feeds sync automatically every 6 hours. Paused feeds keep their events but stop syncing. AI-extract sources are manual — find them under Saved Sources on the AI tab.
+          Feeds sync automatically once a day at 4 PM. Use Sync now to re-import one right away. Paused feeds keep their events but stop syncing. AI-extract sources are manual — find them under Saved Sources on the AI tab.
         </p>
 
         {feedNotice && (
@@ -684,9 +716,16 @@ export default function ImportPage() {
                     </span>
                     <span style={{ fontSize: '10px', color: '#9ca3af' }}>{feed.source === 'ical' ? 'iCal' : 'Web page'}</span>
                   </div>
-                  <div style={{ fontSize: '11px', color: '#9ca3af', marginTop: '3px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{feed.url}</div>
+                  <div style={{ fontSize: '11px', color: '#9ca3af', marginTop: '3px', wordBreak: 'break-all' }}>
+                    {feed.url}{' '}
+                    <button onClick={() => copyFeedUrl(feed)}
+                      style={{ background: 'none', border: 'none', padding: 0, color: '#6b7280', fontSize: '11px', cursor: 'pointer', textDecoration: 'underline' }}>
+                      Copy
+                    </button>
+                  </div>
                   <div style={{ fontSize: '11px', color: '#6b7280', marginTop: '3px' }}>
                     {feed.upcoming.approved} approved · {feed.upcoming.pending} pending upcoming
+                    {feed.upcoming.noDescription > 0 && <> · <span style={{ color: '#b45309' }}>{feed.upcoming.noDescription} need a description</span></>}
                     {feed.last_synced && <> · synced {new Date(feed.last_synced).toLocaleString('en-US', { timeZone: 'America/Los_Angeles', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</>}
                   </div>
                 </div>
@@ -698,6 +737,10 @@ export default function ImportPage() {
                       {myTowns.filter(t => t !== selectedTown).map(t => <option key={t} value={t}>{t}</option>)}
                     </select>
                   )}
+                  <button onClick={() => syncFeed(feed)} disabled={busy}
+                    style={{ background: '#1f2937', color: 'white', border: '1.5px solid #1f2937', padding: '6px 14px', borderRadius: '999px', fontSize: '12px', fontWeight: 700, cursor: busy ? 'not-allowed' : 'pointer' }}>
+                    {busy ? 'Working…' : 'Sync now'}
+                  </button>
                   <button onClick={() => togglePause(feed)} disabled={busy}
                     style={{ background: 'white', color: '#374151', border: '1.5px solid #d1d5db', padding: '6px 14px', borderRadius: '999px', fontSize: '12px', fontWeight: 700, cursor: busy ? 'not-allowed' : 'pointer' }}>
                     {feed.active ? 'Pause' : 'Resume'}

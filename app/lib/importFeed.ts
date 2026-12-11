@@ -10,6 +10,7 @@ import {
 import { resolveTown } from './towns'
 import { categorizeEvent } from './categorize'
 import { todayPT } from './dates'
+import { fetchEventDetails, needsDescription } from './eventDetails'
 
 
 // Returns the UTC offset in ms for America/Los_Angeles at a given UTC date
@@ -180,6 +181,67 @@ export function isTruncatedVersion(saved: string | null | undefined, full: strin
 
 function respond(body: any, init?: { status?: number }): ImportFeedResult {
   return { status: init?.status ?? 200, body }
+}
+
+// Missing descriptions: for this feed's upcoming events whose description is empty
+// or too thin, read the event's own page (events.website) once. Each event is
+// checked only once (details_checked_at), so a page with nothing useful isn't
+// re-read every day; those events are counted as "need a description" in Admin.
+// Never overwrites a description someone wrote: it only fills ones still thin.
+// A few events per feed per run keeps the daily sync within its time limit; the
+// rest are picked up on the next runs, soonest events first.
+const DETAILS_PER_RUN = 6
+const DETAILS_CONCURRENCY = 3
+
+async function fillMissingDetails(feedId: number, town: string): Promise<{ added: number; notFound: number }> {
+  const { data: candidates, error } = await supabase
+    .from('events')
+    .select('id, title, date, description, cost, website, status, organization, location')
+    .eq('feed_id', feedId)
+    .in('status', ['approved', 'pending'])
+    .is('details_checked_at', null)
+    .gte('date', todayPT())
+    .neq('website', '')
+    .order('date')
+    .limit(300)
+  if (error) {
+    // Column not added yet (migration not run) — skip quietly; imports still work.
+    console.warn('Missing-details check skipped:', error.message)
+    return { added: 0, notFound: 0 }
+  }
+  const now = new Date().toISOString()
+  const thin = (candidates || []).filter(e => needsDescription(e.description, e.title))
+  // Events with good descriptions: mark checked so they aren't selected again.
+  const fine = (candidates || []).filter(e => !needsDescription(e.description, e.title)).map(e => e.id)
+  for (let i = 0; i < fine.length; i += 200) {
+    await supabase.from('events').update({ details_checked_at: now }).in('id', fine.slice(i, i + 200))
+  }
+
+  let added = 0, notFound = 0
+  const batch = thin.slice(0, DETAILS_PER_RUN)
+  const pageCache = new Map<string, Promise<Awaited<ReturnType<typeof fetchEventDetails>>>>()
+  for (let i = 0; i < batch.length; i += DETAILS_CONCURRENCY) {
+    await Promise.all(batch.slice(i, i + DETAILS_CONCURRENCY).map(async ev => {
+      if (!pageCache.has(ev.website)) pageCache.set(ev.website, fetchEventDetails({ url: ev.website, title: ev.title, date: ev.date }))
+      const found = await pageCache.get(ev.website)
+      const update: Record<string, any> = { details_checked_at: now }
+      if (found?.description) update.description = found.description
+      if (found?.cost && !(ev.cost || '').trim()) update.cost = found.cost
+      // Pending events were categorized from the title alone — redo it with the
+      // description. Approved events keep their categories (an admin may have set them).
+      if (found?.description && ev.status === 'pending') {
+        const { categories, tags, ok } = await categorizeEvent({
+          title: ev.title, description: found.description, organization: ev.organization, location: ev.location, town,
+        })
+        if (ok) { update.category = categories; update.tags = tags }
+      }
+      const { error: updateError } = await supabase.from('events').update(update).eq('id', ev.id)
+      if (updateError) return
+      if (found?.description) added++
+      else notFound++
+    }))
+  }
+  return { added, notFound }
 }
 
 // Imports (or re-syncs) one iCal feed or Squarespace events page.
@@ -514,6 +576,8 @@ export async function importFeed(params: { feedUrl: string; organization: string
       }
     }
 
+    const details = feedId != null ? await fillMissingDetails(feedId, town) : { added: 0, notFound: 0 }
+
     // "Last verified": stamp every event this feed still lists (new or existing) with
     // the time we saw it in the organizer's calendar. Batched by source ID. If the
     // last_verified_at column hasn't been added yet, the update just fails quietly.
@@ -577,6 +641,8 @@ export async function importFeed(params: { feedUrl: string; organization: string
       hidden,
       restored,
       descriptionsFixed,
+      descriptionsAdded: details.added,
+      descriptionsNotFound: details.notFound,
       descriptionMismatch,
       descriptionSamples,
     })

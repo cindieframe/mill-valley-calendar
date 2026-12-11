@@ -33,13 +33,29 @@ export async function POST(request: NextRequest) {
     return count ?? 0
   }
 
+  // Upcoming events whose page was read but had no description to give
+  // (see fillMissingDetails in importFeed). 0 if the column isn't added yet.
+  const needDescription = async (feedId: number) => {
+    const { count, error } = await supabaseAdmin
+      .from('events')
+      .select('id', { count: 'exact', head: true })
+      .eq('feed_id', feedId)
+      .in('status', ['approved', 'pending'])
+      .gte('date', today)
+      .not('details_checked_at', 'is', null)
+      .or('description.is.null,description.eq.')
+    return error ? 0 : count ?? 0
+  }
+
   const withCounts = await Promise.all((feeds || []).map(async f => {
-    const [approved, pending] = await Promise.all([countFor(f.id, 'approved'), countFor(f.id, 'pending')])
+    const [approved, pending, noDescription] = await Promise.all([
+      countFor(f.id, 'approved'), countFor(f.id, 'pending'), needDescription(f.id),
+    ])
     return {
       ...f,
       town: town.name,
       source: /\?ical=1|\.ics|ical|calendarfeed/i.test(f.url) ? 'ical' : 'squarespace',
-      upcoming: { approved, pending },
+      upcoming: { approved, pending, noDescription },
     }
   }))
 
