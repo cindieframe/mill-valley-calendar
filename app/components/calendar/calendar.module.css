@@ -32,7 +32,7 @@
 .mastheadArt .townRow { min-height: 78px; padding-bottom: 10px; }
 .townHead { position: relative; display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
 .townArt { position: absolute; right: 0; bottom: 0; width: min(560px, 52%); height: 78px; pointer-events: none; }
-.townName { margin: 0; font: 600 40px/1.05 var(--font-serif, Georgia), Georgia, serif; letter-spacing: -0.5px; }
+.townName { margin: 0; font: 600 36px/1.05 var(--font-serif, Georgia), Georgia, serif; letter-spacing: -0.5px; }
 .changeTown { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 16px; border: 2px solid var(--ink); border-radius: 6px; background: var(--paper); color: var(--ink); font-weight: 700; font-size: 15px; cursor: pointer; }
 /* Change town menu (floats over the page) */
 .townMenuWrap { position: relative; }
