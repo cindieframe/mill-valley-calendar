@@ -356,6 +356,10 @@ export default function ImportPage() {
                 {allTowns.map(t => <option key={t} value={t}>{t}{hiddenTowns.includes(t) ? ' (hidden)' : ''}</option>)}
               </select>
             )}
+            <button onClick={() => router.push('/admin/sources')}
+              style={{ background: 'transparent', color: 'rgba(255,255,255,0.7)', border: '1px solid rgba(255,255,255,0.3)', padding: '6px 14px', borderRadius: '999px', fontSize: '12px', cursor: 'pointer' }}>
+              Sources (preview)
+            </button>
             <button onClick={() => router.push('/admin')}
               style={{ background: 'transparent', color: 'rgba(255,255,255,0.7)', border: '1px solid rgba(255,255,255,0.3)', padding: '6px 14px', borderRadius: '999px', fontSize: '12px', cursor: 'pointer' }}>
               ← Moderation Queue
