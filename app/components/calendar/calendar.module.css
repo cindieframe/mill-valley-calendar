@@ -112,14 +112,14 @@
 
 /* ── List ── */
 .list { padding-bottom: 64px; }
-.day { margin: 14px 0 0; padding: 10px 0 8px; border-top: 2px solid var(--ink); border-bottom: 1px solid var(--rule); font: 600 22px var(--font-serif, Georgia), Georgia, serif; }
+.day { margin: 14px 0 0; padding: 10px 0 8px; border-top: 1.5px solid var(--ink); font: 600 22px var(--font-serif, Georgia), Georgia, serif; }
 .item { border-bottom: 1px solid var(--rule-light); }
 .itemOpen { background: var(--tint); }
 .row { display: grid; grid-template-columns: 112px minmax(0, 1fr) 150px; gap: 22px; width: 100%; padding: 15px 4px; border: 0; background: transparent; text-align: left; color: inherit; cursor: pointer; }
 /* Hover only on devices with a mouse — on phones a tap 'sticks' as hover. */
 @media (hover: hover) { .row:hover { background: var(--tint); } }
 .row:focus-visible { outline: 3px solid var(--ink); outline-offset: -3px; }
-.left { display: block; padding: 3px 14px 0 0; border-right: 1px solid var(--rule-light); }
+.left { display: block; padding: 3px 14px 0 0; }
 .mid { display: block; min-width: 0; }
 .right { display: flex; flex-direction: column; gap: 6px; padding-top: 4px; }
 .when { display: block; }
