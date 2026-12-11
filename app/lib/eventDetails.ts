@@ -55,13 +55,24 @@ function trimToLength(text: string): string {
   return cut.trim() + '…'
 }
 
-/** Readable text of a page: scripts, styles and page chrome removed. */
-function pageText(html: string): string {
+/** Readable text of a page: scripts, styles and menus removed.
+ *  Never strip <form>, <header> or <footer> wholesale: ASP.NET sites (CivicPlus
+ *  city calendars) wrap the entire page in one <form>, and some themes put the
+ *  main content inside <header>/<footer> wrappers. */
+export function pageText(html: string): string {
   const body = html
-    .replace(/<(script|style|noscript|svg|nav|header|footer|form)[\s\S]*?<\/\1>/gi, ' ')
+    .replace(/<(script|style|noscript|svg|nav|select|template)[\s\S]*?<\/\1>/gi, ' ')
     .replace(/<br\s*\/?>/gi, '\n')
-    .replace(/<\/(p|div|li|h[1-6]|tr|section|article)>/gi, '\n')
-  return clean(body).slice(0, 12000)
+    .replace(/<\/(p|div|li|h[1-6]|tr|section|article|dd|dt)>/gi, '\n')
+  return clean(body)
+}
+
+/** Start a little before the first mention of the title, so long menus at the
+ *  top of the page don't use up the text sent to the AI. */
+function focusOn(text: string, title: string): string {
+  const at = text.toLowerCase().indexOf(title.toLowerCase().slice(0, 40))
+  const start = at > 2000 ? at - 500 : 0
+  return text.slice(start, start + 12000)
 }
 
 /** schema.org Event objects from JSON-LD blocks (handles arrays and @graph). */
@@ -106,7 +117,8 @@ function fromJsonLd(html: string, title: string): EventDetails | null {
   return { description, cost: costFromOffers(ev.offers), via: 'json-ld' }
 }
 
-async function fromAi(text: string, title: string, date: string): Promise<EventDetails | null> {
+// null = the page doesn't describe the event; undefined = the AI call failed.
+async function fromAi(text: string, title: string, date: string): Promise<EventDetails | null | undefined> {
   if (text.length < 80) return null
   const prompt = `Below is the text of a web page. Find the description of this event:
 Event: ${title}
@@ -137,14 +149,23 @@ ${text}`
     return { description, cost, via: 'ai' }
   } catch (err) {
     console.error('Event details AI failed for:', title, err)
-    return null
+    return undefined
   }
 }
 
-/** Reads the event's page. Returns null when nothing useful was found. */
-export async function fetchEventDetails(ev: { url: string; title: string; date: string }): Promise<EventDetails | null> {
-  if (!/^https?:\/\//i.test(ev.url)) return null
+export type DetailsResult = { found: EventDetails | null; problem: string | null }
+
+/** Reads the event's page. `problem` says why nothing was found (shown in Admin). */
+export async function fetchEventDetails(ev: { url: string; title: string; date: string }): Promise<DetailsResult> {
+  if (!/^https?:\/\//i.test(ev.url)) return { found: null, problem: 'no event page link' }
   const page = await fetchSource(ev.url, 10000)
-  if (!page.ok || page.text.includes('BEGIN:VCALENDAR')) return null
-  return fromJsonLd(page.text, ev.title) || (await fromAi(pageText(page.text), ev.title, ev.date))
+  if (!page.ok) return { found: null, problem: `couldn't open the event page: ${page.problem}` }
+  if (page.text.includes('BEGIN:VCALENDAR')) return { found: null, problem: 'the link is the feed itself, not an event page' }
+  const ld = fromJsonLd(page.text, ev.title)
+  if (ld) return { found: ld, problem: null }
+  const text = focusOn(pageText(page.text), ev.title)
+  if (text.length < 80) return { found: null, problem: `the event page had almost no readable text (${text.length} characters)` }
+  const ai = await fromAi(text, ev.title, ev.date)
+  if (ai?.description) return { found: ai, problem: null }
+  return { found: ai ?? null, problem: ai === undefined ? 'AI request failed' : 'the event page has no description of this event' }
 }

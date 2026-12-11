@@ -149,7 +149,7 @@ export default function ImportPage() {
         data.descriptionsAdded ? `${data.descriptionsAdded} description${data.descriptionsAdded === 1 ? '' : 's'} added from event pages` : '',
         data.descriptionsNotFound ? `${data.descriptionsNotFound} still without a description` : '',
       ].filter(Boolean)
-      setFeedNotice(`Synced "${feed.organization}": ${parts.join(' · ')}.${data.imported ? ' New events are in the Moderation Queue.' : ''}`)
+      setFeedNotice(`Synced "${feed.organization}": ${parts.join(' · ')}.${data.imported ? ' New events are in the Moderation Queue.' : ''}${data.descriptionProblem ? ` Why a description wasn't found — ${data.descriptionProblem}` : ''}`)
       await loadFeeds()
     }
     setBusyFeedId(null)

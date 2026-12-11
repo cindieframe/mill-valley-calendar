@@ -193,7 +193,7 @@ function respond(body: any, init?: { status?: number }): ImportFeedResult {
 const DETAILS_PER_RUN = 6
 const DETAILS_CONCURRENCY = 3
 
-async function fillMissingDetails(feedId: number, town: string): Promise<{ added: number; notFound: number }> {
+async function fillMissingDetails(feedId: number, town: string): Promise<{ added: number; notFound: number; problem: string | null }> {
   const { data: candidates, error } = await supabase
     .from('events')
     .select('id, title, date, description, cost, website, status, organization, location')
@@ -207,7 +207,7 @@ async function fillMissingDetails(feedId: number, town: string): Promise<{ added
   if (error) {
     // Column not added yet (migration not run) — skip quietly; imports still work.
     console.warn('Missing-details check skipped:', error.message)
-    return { added: 0, notFound: 0 }
+    return { added: 0, notFound: 0, problem: null }
   }
   const now = new Date().toISOString()
   const thin = (candidates || []).filter(e => needsDescription(e.description, e.title))
@@ -218,12 +218,19 @@ async function fillMissingDetails(feedId: number, town: string): Promise<{ added
   }
 
   let added = 0, notFound = 0
+  let problem: string | null = null   // first reason a page gave nothing, for Admin
   const batch = thin.slice(0, DETAILS_PER_RUN)
   const pageCache = new Map<string, Promise<Awaited<ReturnType<typeof fetchEventDetails>>>>()
   for (let i = 0; i < batch.length; i += DETAILS_CONCURRENCY) {
     await Promise.all(batch.slice(i, i + DETAILS_CONCURRENCY).map(async ev => {
       if (!pageCache.has(ev.website)) pageCache.set(ev.website, fetchEventDetails({ url: ev.website, title: ev.title, date: ev.date }))
-      const found = await pageCache.get(ev.website)
+      const result = await pageCache.get(ev.website)
+      const found = result?.found ?? null
+      if (!found?.description && !problem) problem = `${ev.title}: ${result?.problem || 'nothing found'}`
+      // Couldn't open the page or the AI call failed: try again on the next sync
+      // instead of marking it checked. (Only a page that was read counts.)
+      const transient = !found && !!result?.problem && /couldn't open|AI request failed/.test(result.problem)
+      if (transient) { notFound++; return }
       const update: Record<string, any> = { details_checked_at: now }
       if (found?.description) update.description = found.description
       if (found?.cost && !(ev.cost || '').trim()) update.cost = found.cost
@@ -241,7 +248,7 @@ async function fillMissingDetails(feedId: number, town: string): Promise<{ added
       else notFound++
     }))
   }
-  return { added, notFound }
+  return { added, notFound, problem }
 }
 
 // Imports (or re-syncs) one iCal feed or Squarespace events page.
@@ -576,7 +583,7 @@ export async function importFeed(params: { feedUrl: string; organization: string
       }
     }
 
-    const details = feedId != null ? await fillMissingDetails(feedId, town) : { added: 0, notFound: 0 }
+    const details = feedId != null ? await fillMissingDetails(feedId, town) : { added: 0, notFound: 0, problem: null }
 
     // "Last verified": stamp every event this feed still lists (new or existing) with
     // the time we saw it in the organizer's calendar. Batched by source ID. If the
@@ -643,6 +650,7 @@ export async function importFeed(params: { feedUrl: string; organization: string
       descriptionsFixed,
       descriptionsAdded: details.added,
       descriptionsNotFound: details.notFound,
+      descriptionProblem: details.problem,
       descriptionMismatch,
       descriptionSamples,
     })
