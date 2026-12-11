@@ -93,6 +93,7 @@ select pg_temp.canon_town(f.town), f.organization,
        case when f.active then 'active' else 'paused' end,
        f.id, f.last_synced
 from public.ical_feeds f
+where f.town is not null and f.url is not null
 on conflict do nothing;
 
 -- 5b. Saved Sources (AI page reading). Patch is an aggregator that changes daily → weekly.
