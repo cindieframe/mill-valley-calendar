@@ -23,10 +23,16 @@
 .phoneMenu { display: none; }
 
 /* ── Masthead ── */
-.masthead { padding-top: 24px; }
-.townArt { display: block; width: 100%; height: 60px; margin-bottom: 14px; }
-.townRow { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; padding-bottom: 16px; border-bottom: 4px double var(--ink); }
-.townName { margin: 0; font: 600 44px/1.05 var(--font-serif, Georgia), Georgia, serif; letter-spacing: -0.6px; }
+/* Town name + Change town over a double rule. A town with a drawing
+   (TownArt) gets a taller row with its landmark standing on the rule at the
+   right; towns without one get a shorter masthead. */
+.masthead { padding-top: 22px; }
+.mastheadArt { padding-top: 6px; }
+.townRow { position: relative; display: flex; align-items: flex-end; padding-bottom: 16px; border-bottom: 4px double var(--ink); }
+.mastheadArt .townRow { min-height: 78px; padding-bottom: 10px; }
+.townHead { position: relative; display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+.townArt { position: absolute; right: 0; bottom: 0; width: min(560px, 52%); height: 78px; pointer-events: none; }
+.townName { margin: 0; font: 600 40px/1.05 var(--font-serif, Georgia), Georgia, serif; letter-spacing: -0.5px; }
 .changeTown { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 16px; border: 2px solid var(--ink); border-radius: 6px; background: var(--paper); color: var(--ink); font-weight: 700; font-size: 15px; cursor: pointer; }
 /* Change town menu (floats over the page) */
 .townMenuWrap { position: relative; }
@@ -167,11 +173,12 @@
   .phoneMenu { display: flex; flex-direction: column; border-top: 1px solid var(--rule-light); padding: 4px 16px 8px; }
   .phoneMenu a { padding: 12px 0; font-size: 16px; text-decoration: none; border-bottom: 1px solid var(--rule-light); }
   .phoneMenu a:last-child { border-bottom: 0; }
-  .masthead { padding-top: 14px; }
-  .townArt { height: 44px; margin-bottom: 10px; }
-  .townRow { justify-content: space-between; gap: 10px; padding-bottom: 12px; }
+  .masthead, .mastheadArt { padding-top: 14px; }
+  .townArt { display: none; }
+  .townRow, .mastheadArt .townRow { min-height: 0; padding-bottom: 12px; }
+  .townHead { width: 100%; justify-content: space-between; gap: 10px; }
   .townMenu { left: auto; right: 0; }
-  .townName { font-size: 30px; }
+  .townName { font-size: 28px; }
   .changeTown { min-height: 40px; font-size: 14px; padding: 0 12px; }
   .search { height: 48px; margin-top: 12px; }
   .filters { display: block; margin-top: 10px; }
