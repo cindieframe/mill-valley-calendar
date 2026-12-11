@@ -190,10 +190,10 @@ function respond(body: any, init?: { status?: number }): ImportFeedResult {
 // Never overwrites a description someone wrote: it only fills ones still thin.
 // A few events per feed per run keeps the daily sync within its time limit; the
 // rest are picked up on the next runs, soonest events first.
-const DETAILS_PER_RUN = 6
+const DETAILS_PER_RUN = 6          // daily sync: every feed in one run, so a few each
 const DETAILS_CONCURRENCY = 3
 
-async function fillMissingDetails(feedId: number, town: string): Promise<{ added: number; notFound: number; problem: string | null }> {
+async function fillMissingDetails(feedId: number, town: string, limit = DETAILS_PER_RUN): Promise<{ added: number; notFound: number; problem: string | null; remaining: number }> {
   const { data: candidates, error } = await supabase
     .from('events')
     .select('id, title, date, description, cost, website, status, organization, location')
@@ -207,7 +207,7 @@ async function fillMissingDetails(feedId: number, town: string): Promise<{ added
   if (error) {
     // Column not added yet (migration not run) — skip quietly; imports still work.
     console.warn('Missing-details check skipped:', error.message)
-    return { added: 0, notFound: 0, problem: null }
+    return { added: 0, notFound: 0, problem: null, remaining: 0 }
   }
   const now = new Date().toISOString()
   const thin = (candidates || []).filter(e => needsDescription(e.description, e.title))
@@ -219,7 +219,8 @@ async function fillMissingDetails(feedId: number, town: string): Promise<{ added
 
   let added = 0, notFound = 0
   let problem: string | null = null   // first reason a page gave nothing, for Admin
-  const batch = thin.slice(0, DETAILS_PER_RUN)
+  const batch = thin.slice(0, limit)
+  const remaining = thin.length - batch.length
   const pageCache = new Map<string, Promise<Awaited<ReturnType<typeof fetchEventDetails>>>>()
   for (let i = 0; i < batch.length; i += DETAILS_CONCURRENCY) {
     await Promise.all(batch.slice(i, i + DETAILS_CONCURRENCY).map(async ev => {
@@ -248,7 +249,7 @@ async function fillMissingDetails(feedId: number, town: string): Promise<{ added
       else notFound++
     }))
   }
-  return { added, notFound, problem }
+  return { added, notFound, problem, remaining }
 }
 
 // Imports (or re-syncs) one iCal feed or Squarespace events page.
@@ -258,9 +259,11 @@ async function fillMissingDetails(feedId: number, town: string): Promise<{ added
 // block Townstir's server. Same import rules, but nothing is downloaded and no
 // feed is registered (there's nothing to sync from), so "removed by source"
 // checks don't run. feedUrl is then optional, kept only as the org's website.
-export async function importFeed(params: { feedUrl: string; organization: string; town: unknown; fileText?: string }): Promise<ImportFeedResult> {
+// detailsLimit: how many missing descriptions to fill this run (Sync now passes more
+// than the daily sync, since an admin is waiting for the result).
+export async function importFeed(params: { feedUrl: string; organization: string; town: unknown; fileText?: string; detailsLimit?: number }): Promise<ImportFeedResult> {
   try {
-    const { feedUrl, organization, town: rawTown, fileText } = params
+    const { feedUrl, organization, town: rawTown, fileText, detailsLimit } = params
     const fromFile = typeof fileText === 'string'
 
     if ((!feedUrl && !fromFile) || !organization) {
@@ -583,7 +586,9 @@ export async function importFeed(params: { feedUrl: string; organization: string
       }
     }
 
-    const details = feedId != null ? await fillMissingDetails(feedId, town) : { added: 0, notFound: 0, problem: null }
+    const details = feedId != null
+      ? await fillMissingDetails(feedId, town, detailsLimit)
+      : { added: 0, notFound: 0, problem: null, remaining: 0 }
 
     // "Last verified": stamp every event this feed still lists (new or existing) with
     // the time we saw it in the organizer's calendar. Batched by source ID. If the
@@ -651,6 +656,7 @@ export async function importFeed(params: { feedUrl: string; organization: string
       descriptionsAdded: details.added,
       descriptionsNotFound: details.notFound,
       descriptionProblem: details.problem,
+      descriptionsRemaining: details.remaining,
       descriptionMismatch,
       descriptionSamples,
     })

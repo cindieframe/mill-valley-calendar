@@ -8,7 +8,7 @@ import { importFeed } from '../../../../lib/importFeed'
 // Re-imports one connected feed right away, using the URL and organization it
 // was connected with — the same import the daily sync runs (api/sync-feeds).
 // Works on paused feeds too: an explicit click is a one-off sync, not a resume.
-export const maxDuration = 120
+export const maxDuration = 300   // room for up to 40 event pages (Hobby-plan limit)
 
 export async function POST(request: NextRequest) {
   const auth = await requireAdmin(request)
@@ -35,7 +35,8 @@ export async function POST(request: NextRequest) {
     .limit(1)
   const organization = orgs?.[0]?.name || feed.organization
 
-  const result = await importFeed({ feedUrl: feed.url, organization, town })
+  // An admin is waiting: fill missing descriptions in one go (the daily sync does 6 per feed).
+  const result = await importFeed({ feedUrl: feed.url, organization, town, detailsLimit: 40 })
   if (result.status === 200) {
     await supabaseAdmin.from('ical_feeds').update({ last_synced: new Date().toISOString() }).eq('id', feed.id)
   }
