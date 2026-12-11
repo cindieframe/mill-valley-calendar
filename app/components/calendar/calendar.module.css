@@ -86,7 +86,7 @@
 .btnDark { composes: btnDark from '../site/site.module.css'; }
 
 /* ── Count line ── */
-.countRow { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 20px; row-gap: 4px; margin-top: 18px; font-size: 15px; color: var(--ink-soft); }
+.countRow { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 20px; row-gap: 4px; margin-top: 26px; font-size: 15px; color: var(--ink-soft); }
 .countRow strong { color: var(--ink); }
 .linkBtn { min-height: 36px; border: 0; background: transparent; font-weight: 600; font-size: 15px; color: var(--ink); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; padding: 0; }
 /* End of the list: ask for missing events, then volunteering. */
@@ -164,7 +164,7 @@
   .longLabel, .tab small { display: none; }
   .shortLabel { display: inline; }
   .phoneFilters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
-  .countRow { margin-top: 14px; font-size: 14px; }
+  .countRow { margin-top: 18px; font-size: 14px; }
   .day { font-size: 20px; margin-top: 10px; padding: 8px 0 6px; }
 
   /* Event row: stacked. Wrappers dissolve so parts can be re-placed. */
