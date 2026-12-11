@@ -50,7 +50,7 @@
 
 /* ── Filters ── */
 .filters { margin-top: 18px; display: grid; grid-template-columns: 56px minmax(0, 1fr); row-gap: 14px; column-gap: 12px; align-items: center; }
-.tabs { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; border-bottom: 1px solid var(--rule); }
+.tabs { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
 .tab { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 12px; border: 0; border-bottom: 3px solid transparent; background: transparent; font-size: 16px; font-weight: 500; color: var(--ink-soft); cursor: pointer; white-space: nowrap; }
 .tab small { font-size: 14px; color: var(--muted); font-weight: 400; }
 .tabOn { border-bottom-color: var(--ink); color: var(--ink); font-weight: 700; }
