@@ -119,6 +119,24 @@ export default function Admin() {
     return matches / Math.max(aWords.size, bWords.size)
   }
 
+  // Pending copies of the same event that arrived together (e.g. one AI read of a
+  // source that lists the event on two pages, or two sources). The check above
+  // only compares against approved events, so these were never flagged.
+  function findPendingTwins(ev: any): any[] {
+    if (eventFilter !== 'pending') return []
+    return events.filter(other =>
+      other.id !== ev.id && other.date === ev.date && other.town === ev.town &&
+      similarityScore(other.title, ev.title) >= 0.5
+    )
+  }
+
+  async function keepThisOne(ev: any, twins: any[]) {
+    if (!confirm(`Keep "${ev.title}" and reject ${twins.length === 1 ? `the other copy ("${twins[0].title}")` : `${twins.length} other copies`}?`)) return
+    for (const twin of twins) {
+      await updateStatus(twin.id, 'rejected', `Duplicate of #${ev.id} ("${ev.title}").`)
+    }
+  }
+
   function findPossibleDuplicates(ev: any): any[] {
     return approvedEvents.filter(approved =>
       approved.date === ev.date && approved.id !== ev.id &&
@@ -1109,6 +1127,18 @@ async function executeDelete(scope: 'this' | 'all') {
               : visibleEvents.length === 0 ? <div style={{ textAlign: 'center', padding: '60px 20px', color: '#9ca3af' }}>No {eventFilter} events match these filters.</div>
               : visibleEvents.map(ev => (
                 <div key={ev.id} style={{ background: 'white', borderRadius: '12px', padding: '20px', marginBottom: '12px', boxShadow: '0 2px 8px rgba(0,0,0,0.06)', borderLeft: `4px solid ${selected.has(ev.id) ? '#1a3d2b' : ev.recurrence_id ? '#7EC8A4' : '#e5e7eb'}` }}>
+                   {findPendingTwins(ev).length > 0 && (
+                    <div style={{ background: '#fef9c3', border: '1.5px solid #fde68a', borderRadius: '8px', padding: '10px 14px', marginBottom: '12px' }}>
+                      <div style={{ fontSize: '12px', color: '#92400e', fontWeight: 600, marginBottom: '6px' }}>
+                        ⚠️ Also pending — possibly the same event:{' '}
+                        {findPendingTwins(ev).map(t => `"${t.title}" #${t.id}${t.organization !== ev.organization ? ` (${t.organization})` : ''}`).join(', ')}
+                      </div>
+                      <button onClick={e => { e.stopPropagation(); keepThisOne(ev, findPendingTwins(ev)) }}
+                        style={{ background: 'white', color: '#92400e', border: '1.5px solid #f59e0b', padding: '5px 12px', borderRadius: '999px', fontSize: '12px', fontWeight: 700, cursor: 'pointer' }}>
+                        Keep this one
+                      </button>
+                    </div>
+                  )}
                    {eventFilter === 'pending' && findPossibleDuplicates(ev).length > 0 && (
                     <div style={{ background: '#fef9c3', border: '1.5px solid #fde68a', borderRadius: '8px', padding: '10px 14px', marginBottom: '12px' }}>
                       {findPossibleDuplicates(ev).map(dup => (
