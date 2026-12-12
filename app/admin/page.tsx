@@ -171,6 +171,24 @@ export default function Admin() {
   useEffect(() => { if (authed && section === 'events') { loadEvents(); setSelected(new Set()); setFilterDate(''); setFilterOrg(''); setFilterCategory('') } }, [eventFilter])
   useEffect(() => { if (authed && section === 'volunteering') loadOpportunities() }, [volFilter])
 
+  // The events the filters leave on screen. Display, "Select all", the count and
+  // every bulk action use this list, so a bulk action never touches hidden events.
+  const visibleEvents = events.filter(ev => {
+    if (filterDate && ev.date !== filterDate) return false
+    if (filterOrg && !ev.organization?.toLowerCase().includes(filterOrg.toLowerCase())) return false
+    if (filterCategory && !ev.category?.split(',').map((c: string) => c.trim()).includes(filterCategory)) return false
+    return true
+  })
+  // Changing a filter unselects events it hides.
+  useEffect(() => {
+    const visible = new Set(visibleEvents.map(ev => ev.id))
+    setSelected(prev => {
+      const kept = new Set([...prev].filter(id => visible.has(id)))
+      return kept.size === prev.size ? prev : kept
+    })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [filterDate, filterOrg, filterCategory, events])
+
   async function loadPendingCounts() {
     const { count: evCount } = await applyTownFilter(
       supabase.from('events').select('*', { count: 'exact', head: true }).eq('status', 'pending')
@@ -585,8 +603,8 @@ async function executeDelete(scope: 'this' | 'all') {
   }
 
   function toggleSelectAll() {
-    if (selected.size === events.length) setSelected(new Set())
-    else setSelected(new Set(events.map(ev => ev.id)))
+    if (visibleEvents.length > 0 && visibleEvents.every(ev => selected.has(ev.id))) setSelected(new Set())
+    else setSelected(new Set(visibleEvents.map(ev => ev.id)))
   }
 
   async function duplicateEvent(ev: any) {
@@ -1059,8 +1077,8 @@ async function executeDelete(scope: 'this' | 'all') {
              {!loading && events.length > 0 && (eventFilter === 'pending' || eventFilter === 'rejected') && (
               <div style={{ background: 'white', border: '1.5px solid #e5e7eb', borderRadius: '12px', padding: '12px 20px', marginBottom: '16px', display: 'flex', alignItems: 'center', gap: '16px', flexWrap: 'wrap' }}>
                 <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', fontSize: '13px', fontWeight: 600, color: '#374151' }}>
-                  <input type="checkbox" checked={selected.size === events.length && events.length > 0} onChange={toggleSelectAll} style={{ width: '16px', height: '16px', cursor: 'pointer' }} />
-                  {selected.size === 0 ? 'Select all' : `${selected.size} of ${events.length} selected`}
+                  <input type="checkbox" checked={visibleEvents.length > 0 && visibleEvents.every(ev => selected.has(ev.id))} onChange={toggleSelectAll} style={{ width: '16px', height: '16px', cursor: 'pointer' }} />
+                  {selected.size === 0 ? `Select all${visibleEvents.length !== events.length ? ` ${visibleEvents.length} shown` : ''}` : `${selected.size} of ${visibleEvents.length} selected`}
                 </label>
                 {selected.size > 0 && (
                   <div style={{ display: 'flex', gap: '8px', marginLeft: 'auto' }}>
@@ -1086,12 +1104,8 @@ async function executeDelete(scope: 'this' | 'all') {
             )}
             {loading ? <div style={{ textAlign: 'center', padding: '40px', color: '#9ca3af' }}>Loading…</div>
               : events.length === 0 ? <div style={{ textAlign: 'center', padding: '60px 20px', color: '#9ca3af' }}>No {eventFilter} events.</div>
-              : events.filter(ev => {
-                if (filterDate && ev.date !== filterDate) return false
-                if (filterOrg && !ev.organization?.toLowerCase().includes(filterOrg.toLowerCase())) return false
-                if (filterCategory && !ev.category?.split(',').map((c: string) => c.trim()).includes(filterCategory)) return false
-                return true
-              }).map(ev => (
+              : visibleEvents.length === 0 ? <div style={{ textAlign: 'center', padding: '60px 20px', color: '#9ca3af' }}>No {eventFilter} events match these filters.</div>
+              : visibleEvents.map(ev => (
                 <div key={ev.id} style={{ background: 'white', borderRadius: '12px', padding: '20px', marginBottom: '12px', boxShadow: '0 2px 8px rgba(0,0,0,0.06)', borderLeft: `4px solid ${selected.has(ev.id) ? '#1a3d2b' : ev.recurrence_id ? '#7EC8A4' : '#e5e7eb'}` }}>
                    {eventFilter === 'pending' && findPossibleDuplicates(ev).length > 0 && (
                     <div style={{ background: '#fef9c3', border: '1.5px solid #fde68a', borderRadius: '8px', padding: '10px 14px', marginBottom: '12px' }}>
