@@ -392,25 +392,27 @@ export default function Admin() {
     if (status === 'unpublished') updatePayload.unpublished_note = note || null
     if (status === 'rejected') updatePayload.rejected_note = note || null
     const { error } = await supabase.from('events').update(updatePayload).eq('id', id)
-    if (!error) {
-      // If approving a recurring event, also approve all pending_series siblings
-      if (status === 'approved') {
-        const ev = events.find(e => e.id === id)
-        if (ev?.recurrence_id) {
-          await supabase.from('events')
-            .update({ status: 'approved' })
-            .eq('recurrence_id', ev.recurrence_id)
-            .eq('status', 'pending_series')
-        }
+    if (error) { alert('Could not save that. Please try again.'); return }
+    // Saved → take it off the list right away. The rest finishes in the
+    // background so the next Approve isn't waiting on email or counts.
+    setEvents(prev => prev.filter(ev => ev.id !== id))
+    setSelected(prev => { if (!prev.has(id)) return prev; const next = new Set(prev); next.delete(id); return next })
+    void (async () => {
+      // Approving a recurring event also approves its pending_series siblings.
+      if (status === 'approved' && evBeingUpdated?.recurrence_id) {
+        await supabase.from('events')
+          .update({ status: 'approved' })
+          .eq('recurrence_id', evBeingUpdated.recurrence_id)
+          .eq('status', 'pending_series')
       }
-      // Email the submitter — built server-side from the saved event.
-      await authFetch('/api/admin/notify-status', {
-        method: 'POST',
-        body: JSON.stringify({ eventId: id }),
-      }).catch(() => {})
-      setEvents(prev => prev.filter(ev => ev.id !== id))
       loadPendingCounts()
-    }
+    })()
+    // Email the submitter (built server-side from the saved event; no-op when
+    // there's no one to email, e.g. imported events).
+    void authFetch('/api/admin/notify-status', {
+      method: 'POST',
+      body: JSON.stringify({ eventId: id }),
+    }).catch(() => {})
   }
 
   async function handleNoteConfirm() {
