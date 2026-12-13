@@ -1,10 +1,11 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { supabase } from '../supabase'
 import { authFetch } from '../lib/authFetch'
 import { withContactEmails } from '../lib/eventContacts'
+import { looksLikeSameEvent } from '../lib/titleMatch'
 
 // ─── Recurrence helpers ───────────────────────────────────────────────────────
 
@@ -107,41 +108,47 @@ export default function Admin() {
 
   const TIME_OPTIONS = ['12:00 AM','12:30 AM','1:00 AM','1:30 AM','2:00 AM','2:30 AM','3:00 AM','3:30 AM','4:00 AM','4:30 AM','5:00 AM','5:30 AM','6:00 AM','6:30 AM','7:00 AM','7:30 AM','8:00 AM','8:30 AM','9:00 AM','9:30 AM','10:00 AM','10:30 AM','11:00 AM','11:30 AM','12:00 PM','12:30 PM','1:00 PM','1:30 PM','2:00 PM','2:30 PM','3:00 PM','3:30 PM','4:00 PM','4:30 PM','5:00 PM','5:30 PM','6:00 PM','6:30 PM','7:00 PM','7:30 PM','8:00 PM','8:30 PM','9:00 PM','9:30 PM','10:00 PM','10:30 PM','11:00 PM','11:30 PM']
 
-  function similarityScore(a: string, b: string): number {
-    a = a.toLowerCase().replace(/[^a-z0-9 ]/g, '').trim()
-    b = b.toLowerCase().replace(/[^a-z0-9 ]/g, '').trim()
-    if (a === b) return 1
-    const aWords = new Set(a.split(' ').filter(w => w.length > 2))
-    const bWords = new Set(b.split(' ').filter(w => w.length > 2))
-    if (aWords.size === 0 || bWords.size === 0) return 0
-    let matches = 0
-    aWords.forEach(w => { if (bWords.has(w)) matches++ })
-    return matches / Math.max(aWords.size, bWords.size)
-  }
+  // ── Duplicate notes ────────────────────────────────────────────────────────
+  // Same rule as the importers (app/lib/titleMatch.ts): same date and town, similar
+  // title words (years/months/"series" ignored), and never two different times —
+  // the library's 10:00 and 11:00 Storytimes are separate events. Worked out once
+  // per list (grouped by date), not on every redraw.
+  //   pendingTwins: other PENDING copies (arrived together: one AI read listing an
+  //                 event on two pages, or two sources)
+  //   approvedDups: an APPROVED event that looks like this pending one
+  const { pendingTwins, approvedDups } = useMemo(() => {
+    const twins = new Map<number, any[]>()
+    const dups = new Map<number, any[]>()
+    if (eventFilter !== 'pending') return { pendingTwins: twins, approvedDups: dups }
+    const group = (list: any[], key: (e: any) => string) => {
+      const m = new Map<string, any[]>()
+      for (const e of list) { const k = key(e); const g = m.get(k); g ? g.push(e) : m.set(k, [e]) }
+      return m
+    }
+    const pendingByDay = group(events, e => `${e.town}|${e.date}`)
+    for (const dayEvents of pendingByDay.values()) {
+      if (dayEvents.length < 2) continue
+      for (const ev of dayEvents) {
+        const others = dayEvents.filter(o => o.id !== ev.id && looksLikeSameEvent(o, ev))
+        if (others.length) twins.set(ev.id, others)
+      }
+    }
+    const approvedByDay = group(approvedEvents, e => e.date)
+    for (const ev of events) {
+      const same = (approvedByDay.get(ev.date) || []).filter(a => a.id !== ev.id && looksLikeSameEvent(a, ev))
+      if (same.length) dups.set(ev.id, same)
+    }
+    return { pendingTwins: twins, approvedDups: dups }
+  }, [events, approvedEvents, eventFilter])
 
-  // Pending copies of the same event that arrived together (e.g. one AI read of a
-  // source that lists the event on two pages, or two sources). The check above
-  // only compares against approved events, so these were never flagged.
-  function findPendingTwins(ev: any): any[] {
-    if (eventFilter !== 'pending') return []
-    return events.filter(other =>
-      other.id !== ev.id && other.date === ev.date && other.town === ev.town &&
-      similarityScore(other.title, ev.title) >= 0.5
-    )
-  }
+  const findPendingTwins = (ev: any): any[] => pendingTwins.get(ev.id) || []
+  const findPossibleDuplicates = (ev: any): any[] => approvedDups.get(ev.id) || []
 
   async function keepThisOne(ev: any, twins: any[]) {
     if (!confirm(`Keep "${ev.title}" and reject ${twins.length === 1 ? `the other copy ("${twins[0].title}")` : `${twins.length} other copies`}?`)) return
     for (const twin of twins) {
       await updateStatus(twin.id, 'rejected', `Duplicate of #${ev.id} ("${ev.title}").`)
     }
-  }
-
-  function findPossibleDuplicates(ev: any): any[] {
-    return approvedEvents.filter(approved =>
-      approved.date === ev.date && approved.id !== ev.id &&
-      similarityScore(approved.title, ev.title) >= 0.5
-    )
   }
 
   useEffect(() => { checkSession() }, [])
@@ -265,7 +272,9 @@ export default function Admin() {
     )
     if (!error) setEvents(await withContactEmails(data || []))
     const { data: approved } = await applyTownFilter(
+      // Only upcoming ones can be duplicates of pending events (was every approved event ever).
       supabase.from('events').select('id, title, date, time, organization, website').eq('status', 'approved')
+        .gte('date', new Date().toLocaleDateString('en-CA', { timeZone: 'America/Los_Angeles' }))
     )
     setApprovedEvents(approved || [])
     setLoading(false)
