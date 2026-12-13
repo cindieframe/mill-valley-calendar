@@ -4,11 +4,11 @@ import { useRouter } from 'next/navigation'
 import { supabase } from '../../supabase'
 import { AdminHeader } from '../../components/Header'
 
-// Admin → Sources: one list of every event source for a town, with its buttons:
+// Admin → Sources: one list of every event source for a town. Used occasionally
+// (day-to-day approving stays in the Moderation Queue), with its buttons:
 //   Trusted        new events go straight onto the calendar unless a check holds
 //                  them (meeting-like, address in another town, possible duplicate,
 //                  no time — app/lib/approval.ts)
-//   Approve N pending   for events that arrived before the source was trusted
 //   Check now · Pause · Remove
 // Automatic checks and Add source come in parts 3–4 (project doc "Plan — one Sources page").
 // The old Import tabs still work and do the same things.
@@ -101,7 +101,6 @@ export default function SourcesPage() {
         : `Townstir stops reading its pages. The organization and its events stay.`
       if (!confirm(`Remove "${r.organization}"?\n\n${what}`)) return
     }
-    if (action === 'approve_pending' && !confirm(`Approve ${r.organization}'s ${r.upcoming.pending} pending events that pass the checks?\n\nEvents held for a reason (meeting-like, another town, possible duplicate, no time) stay in the Moderation Queue.`)) return
 
     setBusyId(r.id)
     setNotice('')
@@ -198,13 +197,6 @@ export default function SourcesPage() {
                   </div>
                 </div>
 
-                {r.trusted && r.upcoming.pending > 0 && (
-                  <div style={{ marginTop: '8px' }}>
-                    <button style={{ ...btn, background: '#f0fdf4', borderColor: '#86efac', color: '#166534' }} disabled={busy} onClick={() => act(r, 'approve_pending')}>
-                      Approve {r.upcoming.pending} pending that pass the checks
-                    </button>
-                  </div>
-                )}
               </div>
             )
           })}
@@ -218,7 +210,6 @@ function describe(r: SourceRow, action: string, d: any): string {
   switch (action) {
     case 'trust': return `${r.organization} is trusted: new events will go straight onto the calendar unless a check holds them.`
     case 'untrust': return `${r.organization} is no longer trusted: new events will wait in the Moderation Queue.`
-    case 'approve_pending': return `Approved ${d.approved} of ${r.organization}'s pending events.${d.stillPending ? ` ${d.stillPending} still wait in the Moderation Queue with a reason.` : ''}`
     case 'pause': return `${r.organization} is paused.`
     case 'resume': return `${r.organization} is active again.`
     case 'remove': return `Removed ${r.organization}.${d.eventsDeleted ? ` Deleted ${d.eventsDeleted} events.` : ''}${d.eventsKept ? ` Kept ${d.eventsKept} that another source also lists.` : ''}`
