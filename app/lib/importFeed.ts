@@ -12,6 +12,7 @@ import { categorizeEvent } from './categorize'
 import { todayPT } from './dates'
 import { fetchEventDetails, needsDescription } from './eventDetails'
 import { ensureSource, createMatcher, changesFromSource, readCancellation, markSourceChecked, type Snapshot } from './eventMatch'
+import { decideNewEvent, isSourceTrusted, loadTownDirectory } from './approval'
 
 
 // Returns the UTC offset in ms for America/Los_Angeles at a given UTC date
@@ -429,6 +430,10 @@ export async function importFeed(params: { feedUrl: string; organization: string
       town, organization, method: isSquarespace ? 'squarespace' : 'ical', urls: [sourceUrl], legacyFeedId: feedId,
     })
     let cancelled = 0
+    let autoApproved = 0
+    let held = 0
+    // Approval rules (app/lib/approval.ts): trusted source + no checks tripped → approved.
+    const [trusted, directory] = await Promise.all([isSourceTrusted(sourceId), loadTownDirectory()])
     // Everything matching needs, loaded once (not per event).
     const matcher = await createMatcher({
       sourceId, town, dates: events.map((e: any) => e.dateStr), uids: events.map((e: any) => e.uid),
@@ -556,6 +561,11 @@ export async function importFeed(params: { feedUrl: string; organization: string
           town,
         })
 
+        const decision = decideNewEvent({
+          trusted, title, time: ev.timeStr, address: ev.address, location: ev.location, town, directory,
+          possibleDuplicateOf: matcher.likelyDuplicate({ title, date: ev.dateStr, time: ev.timeStr }),
+        })
+
         const { data: inserted, error } = await supabase.from('events').insert([
           {
             title,
@@ -570,19 +580,22 @@ export async function importFeed(params: { feedUrl: string; organization: string
             description: ev.description || '',
             website: ev.url || '',
             image_url: ev.image || null,
-            status: 'pending',
+            status: decision.status,
+            review_reason: decision.review_reason,
             ical_uid: ev.uid || null,
-            town,
+            town: decision.town,
             feed_id: feedId,
           },
         ]).select('id').single()
 
         if (!error && inserted) {
           imported++
+          if (decision.status === 'approved') autoApproved++
+          else if (decision.review_reason) held++
           results.push({ title, date: ev.dateStr, categories, tags })
           matcher.record({
             id: inserted.id, title, date: ev.dateStr, time: ev.timeStr || null, end_time: ev.endTimeStr || null,
-            description: ev.description || null, status: 'pending', cancelled_at: null, ical_uid: ev.uid || null,
+            description: ev.description || null, status: decision.status, cancelled_at: null, ical_uid: ev.uid || null,
             feed_id: feedId, status_before_removal: null,
           }, ev.uid, snapshot)
         } else {
@@ -656,6 +669,8 @@ export async function importFeed(params: { feedUrl: string; organization: string
       skipped,
       updated,
       cancelled,
+      autoApproved,
+      held,
       total: events.length,
       results,
       source: fromFile ? 'file' : isSquarespace ? 'squarespace' : 'ical',

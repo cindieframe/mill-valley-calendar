@@ -13,7 +13,13 @@ const BLOCKED_TITLE_PATTERNS = [
     /\bboard of directors\b/i,
   /\bboard of trustees\b/i,
   /\bcommission meeting\b/i,
-  /\bmonthly meeting\b/i
+  /\bmonthly meeting\b/i,
+  // Dec 13: wording variants that slipped through ("Arts Commission Regular Meeting")
+  /\b(?:commission|council|board|committee)\s+(?:regular|special)\s+meeting\b/i,
+  /\bcouncil meeting\b/i,
+  /\bboard of supervisors\b/i,
+  // Close-but-unsure titles (study session, public hearing, …) are held for review
+  // instead — see app/lib/approval.ts.
 
 ]
 

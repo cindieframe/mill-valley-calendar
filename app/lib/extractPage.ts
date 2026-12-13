@@ -5,6 +5,7 @@ import { findSquarespaceEventList } from './squarespace'
 import { importFeed } from './importFeed'
 import { categoryPromptGuide, cleanCategories, cleanTags, finalize } from './categorize'
 import { createMatcher, changesFromSource, readCancellation, type Snapshot } from './eventMatch'
+import { decideNewEvent, isSourceTrusted, loadTownDirectory } from './approval'
 
 const anthropic = new Anthropic({
   apiKey: process.env.ANTHROPIC_API_KEY,
@@ -345,6 +346,9 @@ Rules:
     await saveInOrder(async () => {
       // Loaded inside the ordered step, so it sees what earlier pages of this source saved.
       const matcher = await createMatcher({ sourceId, town, dates: parsed.events.map((e: any) => e.date), uids: [] })
+      // AI-read pages start untrusted (always reviewed); the rules still move events
+      // whose address is in another town and note why each one is held.
+      const [trusted, directory] = await Promise.all([isSourceTrusted(sourceId), loadTownDirectory()])
       for (const ev of parsed.events) {
         if (!ev.date || !/^\d{4}-\d{2}-\d{2}$/.test(ev.date)) { skipped++; continue }
         if (ev.date < today) { skipped++; continue }
@@ -399,6 +403,10 @@ Rules:
         }
 
         const tagged = finalize(cleanCategories(ev.category), cleanTags(ev.tags), `${title} ${ev.description || ''}`)
+        const decision = decideNewEvent({
+          trusted, title, time: ev.time || null, address: ev.location, location: ev.location, town, directory,
+          possibleDuplicateOf: matcher.likelyDuplicate({ title, date: ev.date, time: ev.time || null }),
+        })
 
         const { data: inserted, error } = await supabase.from('events').insert([{
           title,
@@ -413,16 +421,17 @@ Rules:
           website: ev.website || websiteUrl,
           image_url: imageUrl,
           cost: ev.cost || null,
-          status: 'pending',
+          status: decision.status,
+          review_reason: decision.review_reason,
           is_aggregator: isAggregator,
           extracted_organizer: isAggregator ? (ev.extracted_organizer || null) : null,
-          town,
+          town: decision.town,
         }]).select('id').single()
 
         if (!error && inserted) {
           imported++
           results.push({ title, date: ev.date, time: ev.time, categories: tagged.categories, tags: tagged.tags })
-          matcher.record(newRow(inserted.id, 'pending'), null, snapshot)
+          matcher.record(newRow(inserted.id, decision.status), null, snapshot)
         } else {
           skipped++
         }

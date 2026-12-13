@@ -3,6 +3,7 @@ import { supabaseAdmin as supabase } from "../../lib/supabaseAdmin";
 import { requireAdmin, canManageTown, forbiddenTown } from "../../lib/adminAuth";
 import { parseSweetwater } from "@/lib/email-parsers/sweetwater";
 import { ensureSource, createMatcher, markSourceChecked } from "../../lib/eventMatch";
+import { decideNewEvent, isSourceTrusted, loadTownDirectory } from "../../lib/approval";
 
 const SWEETWATER_TOWN = "Mill Valley";
 
@@ -46,6 +47,7 @@ export async function POST(req: NextRequest) {
   let inserted = 0;
   let skipped = 0;
   const matcher = await createMatcher({ sourceId, town: SWEETWATER_TOWN, dates: events.map(e => e.date), uids: [] });
+  const [trusted, directory] = await Promise.all([isSourceTrusted(sourceId), loadTownDirectory()]);
 
   for (const event of events) {
     const snapshot = { title: event.title, date: event.date, time: event.time || null, end_time: null, description: null };
@@ -56,11 +58,17 @@ export async function POST(req: NextRequest) {
       skipped++;
       continue;
     }
-    const { data: created, error } = await supabase.from("events").insert([event]).select("id").single();
+    const decision = decideNewEvent({
+      trusted, title: event.title, time: event.time, address: event.address, town: SWEETWATER_TOWN, directory,
+      possibleDuplicateOf: matcher.likelyDuplicate({ title: event.title, date: event.date, time: event.time }),
+    });
+    const { data: created, error } = await supabase.from("events")
+      .insert([{ ...event, status: decision.status, review_reason: decision.review_reason, town: decision.town }])
+      .select("id").single();
     if (!error && created) {
       inserted++;
       matcher.record({ id: created.id, title: event.title, date: event.date, time: event.time || null, end_time: null, description: null,
-        status: "pending", cancelled_at: null, ical_uid: null, feed_id: null, status_before_removal: null }, null, snapshot);
+        status: decision.status, cancelled_at: null, ical_uid: null, feed_id: null, status_before_removal: null }, null, snapshot);
     } else skipped++;
   }
   await matcher.flush();

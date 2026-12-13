@@ -1136,6 +1136,11 @@ async function executeDelete(scope: 'this' | 'all') {
               : visibleEvents.length === 0 ? <div style={{ textAlign: 'center', padding: '60px 20px', color: '#9ca3af' }}>No {eventFilter} events match these filters.</div>
               : visibleEvents.map(ev => (
                 <div key={ev.id} style={{ background: 'white', borderRadius: '12px', padding: '20px', marginBottom: '12px', boxShadow: '0 2px 8px rgba(0,0,0,0.06)', borderLeft: `4px solid ${selected.has(ev.id) ? '#1a3d2b' : ev.recurrence_id ? '#7EC8A4' : '#e5e7eb'}` }}>
+                   {eventFilter === 'pending' && ev.review_reason && (
+                    <div style={{ background: '#eff6ff', border: '1.5px solid #bfdbfe', borderRadius: '8px', padding: '8px 14px', marginBottom: '12px', fontSize: '12px', color: '#1e40af', fontWeight: 600 }}>
+                      Held for review: {ev.review_reason}
+                    </div>
+                  )}
                    {findPendingTwins(ev).length > 0 && (
                     <div style={{ background: '#fef9c3', border: '1.5px solid #fde68a', borderRadius: '8px', padding: '10px 14px', marginBottom: '12px' }}>
                       <div style={{ fontSize: '12px', color: '#92400e', fontWeight: 600, marginBottom: '6px' }}>

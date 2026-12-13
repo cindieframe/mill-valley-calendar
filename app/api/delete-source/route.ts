@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { supabaseAdmin } from '../../lib/supabaseAdmin'
 import { requireAdmin, canManageTown, forbiddenTown } from '../../lib/adminAuth'
 import { resolveTown } from '../../lib/towns'
-import { escapeLike } from '../../lib/escapeLike'
+import { stopAiSource } from '../../lib/sourceActions'
 
 // Admin → Import → AI tab → Saved Sources → "Stop AI source".
 // Stops AI extraction for an organization: clears its source pages
@@ -26,20 +26,9 @@ export async function POST(request: NextRequest) {
     if (!org) return NextResponse.json({ error: 'Source not found' }, { status: 404 })
     if (!(await canManageTown(auth.admin, org.town))) return forbiddenTown(org.town)
 
-    const { error } = await supabaseAdmin
-      .from('organizations')
-      .update({
-        website_url: null,
-        extra_urls: [],
-        ...(org.website ? {} : { website: org.website_url }),
-      })
-      .eq('id', id)
-
-    if (error) return NextResponse.json({ error: error.message }, { status: 500 })
-
-    // Remove its page-reading row from the Sources list; events stay.
     const town = (await resolveTown(org.town)) || org.town
-    await supabaseAdmin.from('sources').delete().eq('method', 'ai_page').eq('town', town).ilike('organization', escapeLike(org.name))
+    const { error } = await stopAiSource(org, town)
+    if (error) return NextResponse.json({ error }, { status: 500 })
 
     return NextResponse.json({ success: true, name: org.name })
   } catch {

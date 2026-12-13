@@ -143,6 +143,8 @@ export default function ImportPage() {
     } else {
       const parts = [
         `${data.imported} new`,
+        data.autoApproved ? `${data.autoApproved} approved automatically` : '',
+        data.held ? `${data.held} held for review` : '',
         data.updated ? `${data.updated} updated` : '',
         data.restored ? `${data.restored} restored` : '',
         data.adopted ? `${data.adopted} already listed now linked to this feed` : '',
@@ -153,7 +155,7 @@ export default function ImportPage() {
         data.descriptionsNotFound ? `${data.descriptionsNotFound} still without a description` : '',
         data.descriptionsRemaining ? `${data.descriptionsRemaining} more will be filled at the next daily sync (4 PM)` : '',
       ].filter(Boolean)
-      setFeedNotice(`Synced "${feed.organization}": ${parts.join(' · ')}.${data.imported ? ' New events are in the Moderation Queue.' : ''}${data.descriptionProblem ? ` Why a description wasn't found — ${data.descriptionProblem}` : ''}`)
+      setFeedNotice(`Synced "${feed.organization}": ${parts.join(' · ')}.${data.imported > (data.autoApproved || 0) ? ' Events waiting for review are in the Moderation Queue.' : ''}${data.descriptionProblem ? ` Why a description wasn't found — ${data.descriptionProblem}` : ''}`)
       await loadFeeds()
     }
     setBusyFeedId(null)
@@ -360,7 +362,7 @@ export default function ImportPage() {
             )}
             <button onClick={() => router.push('/admin/sources')}
               style={{ background: 'transparent', color: 'rgba(255,255,255,0.7)', border: '1px solid rgba(255,255,255,0.3)', padding: '6px 14px', borderRadius: '999px', fontSize: '12px', cursor: 'pointer' }}>
-              Sources (preview)
+              Sources
             </button>
             <button onClick={() => router.push('/admin')}
               style={{ background: 'transparent', color: 'rgba(255,255,255,0.7)', border: '1px solid rgba(255,255,255,0.3)', padding: '6px 14px', borderRadius: '999px', fontSize: '12px', cursor: 'pointer' }}>

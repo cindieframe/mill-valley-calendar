@@ -3,15 +3,13 @@ import { supabaseAdmin as supabase } from '../../lib/supabaseAdmin'
 import { requireAdmin, canManageTown, forbiddenTown } from '../../lib/adminAuth'
 import { resolveTown } from '../../lib/towns'
 import { escapeLike } from '../../lib/escapeLike'
-import { extractFromPage } from '../../lib/extractPage'
 import { cleanUrls, MAX_SOURCE_PAGES } from '../../lib/sourcePages'
-import { ensureSource, markSourceChecked } from '../../lib/eventMatch'
+import { extractPages } from '../../lib/sourceActions'
 
 // Each page can take a while (fetch + AI); allow the full Hobby-plan limit.
 export const maxDuration = 300
 
 const MAX_PAGES = MAX_SOURCE_PAGES
-const PAGE_CONCURRENCY = 3
 
 // AI / feed extraction for an organization's web pages.
 //
@@ -80,27 +78,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: `A source can have at most ${MAX_PAGES} pages.` }, { status: 400 })
     }
 
-    // The `sources` row for this org's page reading (created if an old screen added it).
-    const pagesSourceId = await ensureSource({ town, organization, method: 'ai_page', urls: pages, isAggregator })
-
-    // Pages are read in parallel, but saved one at a time, so an event listed on
-    // two pages (e.g. a homepage and an events page) is saved once.
-    let saving: Promise<unknown> = Promise.resolve()
-    const saveInOrder = <T,>(fn: () => Promise<T>): Promise<T> => {
-      const run = saving.then(fn, fn)
-      saving = run.catch(() => {})
-      return run
-    }
-
-    const pageResults = await mapWithConcurrency(pages, PAGE_CONCURRENCY, websiteUrl =>
-      extractFromPage({ websiteUrl, organization, isAggregator, town: town!, sourceId: pagesSourceId, saveInOrder })
-    )
-
-    const anySucceeded = pageResults.some(r => !r.body?.error)
-    await markSourceChecked(pagesSourceId, {
-      newEvents: pageResults.reduce((n, r) => n + (r.body?.imported || 0), 0),
-      error: anySucceeded ? null : (pageResults[0]?.body?.error || 'No page could be read'),
-    })
+    const { pageResults, anySucceeded } = await extractPages({ organization, town, isAggregator, pages })
 
     // Remember the source (new extraction) / when it was last read (re-extract).
     if (anySucceeded) {
@@ -198,17 +176,4 @@ function shortUrl(url: string): string {
   } catch {
     return url
   }
-}
-
-async function mapWithConcurrency<T, R>(items: T[], limit: number, fn: (item: T) => Promise<R>): Promise<R[]> {
-  const results = new Array<R>(items.length)
-  let next = 0
-  async function worker() {
-    while (next < items.length) {
-      const i = next++
-      results[i] = await fn(items[i])
-    }
-  }
-  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker))
-  return results
 }

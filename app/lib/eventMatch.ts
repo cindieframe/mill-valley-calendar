@@ -1,5 +1,5 @@
 import { supabaseAdmin as supabase } from './supabaseAdmin'
-import { titleSimilarity, sameTitle, sameTime } from './titleMatch'
+import { titleSimilarity, sameTitle, sameTime, looksLikeSameEvent } from './titleMatch'
 export { titleWords, titleSimilarity } from './titleMatch'
 
 // Shared by every importer (iCal / Squarespace feeds, AI page reading, email):
@@ -203,6 +203,11 @@ export class MatchIndex {
     const other = candidates.find(c => !this.mine.has(c.id) && !differentIds(c) && !timesConflict(c) && sameTitle(c.title, p.title))
     return other ? withLink(other, 'other source') : null
   }
+
+  /** Not the same event for sure, but close enough to hold a new one for a look. */
+  likelyDuplicate(p: MatchQuery): Row | null {
+    return (this.byDate.get(p.date) || []).find(c => looksLikeSameEvent(c, { title: p.title, time: p.time })) || null
+  }
 }
 
 const PAGE = 1000
@@ -219,6 +224,8 @@ async function allPages<T>(query: (from: number, to: number) => PromiseLike<{ da
 
 export type Matcher = {
   match: (p: MatchQuery) => ExistingEvent | null
+  /** A same-day event with a similar title (any source) — for holding a new one for review. */
+  likelyDuplicate: (p: MatchQuery) => { id: number; title: string } | null
   /** Ids the source itself rejected earlier (rejected_uids). */
   isRejectedUid: (uid: string | null | undefined) => boolean
   /** After saving: so later events in the same run match it (and its link is written by flush). */
@@ -272,6 +279,7 @@ export async function createMatcher(p: {
   const pending = new Map<number, { event_id: number; source_id: number; external_uid: string | null; snapshot: Snapshot; last_seen_at: string }>()
   return {
     match: q => index.match(q),
+    likelyDuplicate: q => { const r = index.likelyDuplicate(q); return r ? { id: r.id, title: r.title } : null },
     isRejectedUid: uid => !!uid && rejected.has(uid),
     record: (row, externalUid, snapshot) => {
       index.addEvent(row)
