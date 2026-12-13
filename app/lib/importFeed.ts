@@ -94,7 +94,7 @@ export function parseICal(text: string) {
 
     const dtstart = get('DTSTART')
     const dtend = get('DTEND')
-    const summary = get('SUMMARY')
+    const summary = get('SUMMARY').replace(/\\([,;\\])/g, '$1').replace(/\\n/gi, ' ').trim()
 
     // Strip HTML entities FIRST, then convert iCal escape sequences
     const rawDescField = get('DESCRIPTION')
