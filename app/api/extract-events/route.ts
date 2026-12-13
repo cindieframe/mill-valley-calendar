@@ -5,6 +5,7 @@ import { resolveTown } from '../../lib/towns'
 import { escapeLike } from '../../lib/escapeLike'
 import { extractFromPage } from '../../lib/extractPage'
 import { cleanUrls, MAX_SOURCE_PAGES } from '../../lib/sourcePages'
+import { ensureSource, markSourceChecked } from '../../lib/eventMatch'
 
 // Each page can take a while (fetch + AI); allow the full Hobby-plan limit.
 export const maxDuration = 300
@@ -79,11 +80,27 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: `A source can have at most ${MAX_PAGES} pages.` }, { status: 400 })
     }
 
+    // The `sources` row for this org's page reading (created if an old screen added it).
+    const pagesSourceId = await ensureSource({ town, organization, method: 'ai_page', urls: pages, isAggregator })
+
+    // Pages are read in parallel, but saved one at a time, so an event listed on
+    // two pages (e.g. a homepage and an events page) is saved once.
+    let saving: Promise<unknown> = Promise.resolve()
+    const saveInOrder = <T,>(fn: () => Promise<T>): Promise<T> => {
+      const run = saving.then(fn, fn)
+      saving = run.catch(() => {})
+      return run
+    }
+
     const pageResults = await mapWithConcurrency(pages, PAGE_CONCURRENCY, websiteUrl =>
-      extractFromPage({ websiteUrl, organization, isAggregator, town: town! })
+      extractFromPage({ websiteUrl, organization, isAggregator, town: town!, sourceId: pagesSourceId, saveInOrder })
     )
 
     const anySucceeded = pageResults.some(r => !r.body?.error)
+    await markSourceChecked(pagesSourceId, {
+      newEvents: pageResults.reduce((n, r) => n + (r.body?.imported || 0), 0),
+      error: anySucceeded ? null : (pageResults[0]?.body?.error || 'No page could be read'),
+    })
 
     // Remember the source (new extraction) / when it was last read (re-extract).
     if (anySucceeded) {

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin as supabase } from "../../lib/supabaseAdmin";
 import { requireAdmin, canManageTown, forbiddenTown } from "../../lib/adminAuth";
 import { parseSweetwater } from "@/lib/email-parsers/sweetwater";
+import { ensureSource, findExistingEvent, linkEventSource, markSourceChecked } from "../../lib/eventMatch";
 
 const SWEETWATER_TOWN = "Mill Valley";
 
@@ -39,23 +40,27 @@ export async function POST(req: NextRequest) {
     website: "https://sweetwatermusichall.org",
   }));
 
-let inserted = 0
-  let skipped = 0
+  // Same matching as the other importers: this email source's earlier copy (even
+  // if the title changed slightly) or another source's identical listing, in Mill Valley.
+  const sourceId = await ensureSource({ town: SWEETWATER_TOWN, organization: "Sweetwater Music Hall", method: "email" });
+  let inserted = 0;
+  let skipped = 0;
 
   for (const event of events) {
-    const { data: existing } = await supabase
-      .from('events')
-      .select('id')
-      .eq('title', event.title)
-      .eq('date', event.date)
-      .limit(1)
-
-    if (existing && existing.length > 0) { skipped++; continue }
-
-    const { error } = await supabase.from('events').insert([event])
-    if (!error) inserted++
-    else skipped++
+    const snapshot = { title: event.title, date: event.date, time: event.time || null, end_time: null, description: null };
+    const existing = await findExistingEvent({ sourceId, title: event.title, date: event.date, time: event.time, town: SWEETWATER_TOWN });
+    if (existing) {
+      await linkEventSource(existing.id, sourceId, null, snapshot);
+      skipped++;
+      continue;
+    }
+    const { data: created, error } = await supabase.from("events").insert([event]).select("id").single();
+    if (!error && created) {
+      inserted++;
+      await linkEventSource(created.id, sourceId, null, snapshot);
+    } else skipped++;
   }
+  await markSourceChecked(sourceId, { newEvents: inserted });
 
   return NextResponse.json({ inserted, skipped });
 }

@@ -22,7 +22,7 @@ const supabase = createClient(
 )
 
 /** Only the columns the calendar shows or filters on — keeps the page small. */
-const CAL_COLUMNS = 'id, title, date, time, end_time, location, address, organization, description, cost, website, town, tags, category'
+const CAL_COLUMNS = 'id, title, date, time, end_time, location, address, organization, description, cost, website, town, tags, category, cancelled_at'
 
 /** Supabase returns at most 1000 rows per request; page through larger results. */
 const PAGE = 1000
@@ -119,6 +119,7 @@ export async function getFeaturedCandidates(place: CalendarPlace): Promise<Featu
     .from('events')
     .select('id, title, date, time, organization, category, image_url')
     .eq('status', 'approved')
+    .is('cancelled_at', null)          // never feature a cancelled event
     .in('town', names)
     .gte('date', todayPT())
     .order('date', { ascending: true })

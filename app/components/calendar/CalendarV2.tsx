@@ -307,7 +307,7 @@ export default function CalendarV2({ townSlug, townName, isCounty, events, towns
   const searchPlaceholder = narrow ? 'Search “live music”' : 'Search, or ask: “free things for kids this weekend”'
 
   // ── Text ──
-  const n = filtered.length
+  const n = filtered.filter(ev => !ev.cancelled_at).length   // cancelled ones are listed, not counted
   const nEvents = `${n} ${n === 1 ? 'event' : 'events'}`
   const nThings = `${n} ${n === 1 ? 'thing' : 'things'} to do`
   const scope = view === 'today' ? 'today' : view === 'weekend' ? 'this weekend'

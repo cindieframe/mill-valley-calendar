@@ -168,7 +168,7 @@ export default function ImportPage() {
 
   async function removeFeed(feed: any) {
     const n = feed.upcoming.approved + feed.upcoming.pending
-    if (!confirm(`Remove the feed for "${feed.organization}"?\n\nThis disconnects the feed and deletes its ${n} upcoming event${n === 1 ? '' : 's'}. Reconnecting it later brings them back.`)) return
+    if (!confirm(`Remove the feed for "${feed.organization}"?\n\nThis disconnects the feed and deletes its events (${n} upcoming), except any another source also lists. Reconnecting it later brings them back.`)) return
     setBusyFeedId(feed.id)
     setFeedNotice('')
     const data = await adminPost('/api/admin/feeds/remove', { id: feed.id })
@@ -176,7 +176,7 @@ export default function ImportPage() {
       alert(data.error)
     } else {
       setFeeds(prev => prev.filter(f => f.id !== feed.id))
-      setFeedNotice(`Removed "${feed.organization}" and deleted ${data.eventsDeleted} event${data.eventsDeleted === 1 ? '' : 's'}.`)
+      setFeedNotice(`Removed "${feed.organization}" and deleted ${data.eventsDeleted} event${data.eventsDeleted === 1 ? '' : 's'}.${data.eventsKept ? ` Kept ${data.eventsKept} that another source also lists.` : ''}`)
     }
     setBusyFeedId(null)
   }

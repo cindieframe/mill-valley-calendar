@@ -11,6 +11,7 @@ import { resolveTown } from './towns'
 import { categorizeEvent } from './categorize'
 import { todayPT } from './dates'
 import { fetchEventDetails, needsDescription } from './eventDetails'
+import { ensureSource, findExistingEvent, linkEventSource, changesFromSource, readCancellation, markSourceChecked, type Snapshot } from './eventMatch'
 
 
 // Returns the UTC offset in ms for America/Los_Angeles at a given UTC date
@@ -41,8 +42,41 @@ function parseICalDate(value: string, tzid: string | null): Date {
   return new Date(tempDate.getTime() + getPacificOffsetMs(tempDate))
 }
 
+// Feed description → calendar text. Drops bare links and #hashtags (clutter on a
+// calendar) and shop boilerplate ("Add to cart", prices); keeps the organizer's
+// line breaks, emails and @handles (often the only contact). Only lines marked
+// as list items (-, *, •, 1.) become bullets.
+// legacy = the cleanup used before Dec 13 (stripped emails/handles, bulleted every
+// line); kept only to recognize descriptions saved by it.
+function cleanDescription(raw: string, legacy = false): string {
+  const cleaned = legacy
+    ? raw.replace(/https?:\/\/\S+/g, '').replace(/#\S+/g, '').replace(/@\S+/g, '')
+    : raw.replace(/https?:\/\/\S+/g, '').replace(/(^|\s)#[A-Za-z][\w-]*/g, '$1')
+
+  const junkPatterns =
+    /add to cart|choose an option|sign up today|enroll|quantity|price range|materials fee|non-member|ohca member|see organizer|\$\d+\.\d+/i
+
+  const cleanParagraphs: string[] = []
+  for (const para of cleaned.split(/\n{2,}/)) {
+    const lines = para.split('\n').map(l => l.trim()).filter(l => l.replace(/[\s\u00a0•]/g, '').length > 0)
+    const cleanLines: string[] = []
+    let hitJunk = false
+    for (const line of lines) {
+      if (junkPatterns.test(line)) { hitJunk = true; break }
+      cleanLines.push(line)
+    }
+    if (cleanLines.length > 0) {
+      cleanParagraphs.push(legacy
+        ? (cleanLines.length > 1 ? cleanLines.map(l => `• ${l}`).join('\n') : cleanLines[0])
+        : cleanLines.map(l => l.replace(/^(?:[-*•▪◦]|\d+[.)])\s+/, '• ')).join('\n'))
+    }
+    if (hitJunk) break
+  }
+  return cleanParagraphs.join('\n\n').trim()
+}
+
 // Parse iCal text into event objects
-function parseICal(text: string) {
+export function parseICal(text: string) {
   const events: any[] = []
   const eventBlocks = text.split('BEGIN:VEVENT')
 
@@ -80,46 +114,14 @@ function parseICal(text: string) {
       ? get('URL')
       : ''
 
-    const cleanedDesc = descIsUrl
-      ? ''
-      : rawDescField
-          .replace(/https?:\/\/\S+/g, '')
-          .replace(/#\S+/g, '')
-          .replace(/@\S+/g, '')
-
-    const junkPatterns =
-      /add to cart|choose an option|sign up today|enroll|quantity|price range|materials fee|non-member|ohca member|see organizer|\$\d+\.\d+/i
-
-    // Split into paragraphs on double newlines
-    const paragraphs = cleanedDesc.split(/\n{2,}/)
-    const cleanParagraphs: string[] = []
-
-    for (const para of paragraphs) {
-      // Filter out blank lines and lines that are only whitespace/nbsp after trimming
-      const lines = para.split('\n').map((l: string) => l.trim()).filter((l: string) => l.replace(/[\s\u00a0•]/g, '').length > 0)
-      const cleanLines: string[] = []
-      let hitJunk = false
-
-      for (const line of lines) {
-        if (junkPatterns.test(line)) { hitJunk = true; break }
-        cleanLines.push(line)
-      }
-
-      if (cleanLines.length === 0) continue
-
-      // Multiple lines in a paragraph = bullet list
-      const paraText = cleanLines.length > 1
-        ? cleanLines.map((l: string) => `• ${l}`).join('\n')
-        : cleanLines[0]
-
-      cleanParagraphs.push(paraText)
-      if (hitJunk) break
-    }
-
-    const description = cleanParagraphs.join('\n\n').trim()
+    const description = descIsUrl ? '' : cleanDescription(rawDescField)
+    // What the importer before Dec 13 saved, so untouched old descriptions can be
+    // recognized and replaced with the better cleanup (edits never match).
+    const legacyDescription = descIsUrl ? '' : cleanDescription(rawDescField, true)
     const location = get('LOCATION').replace(/\\,/g, ',').replace(/<[^>]+>/g, '').trim()
     const image = get('IMAGE') || get('X-IMAGE') || ''
     const uid = get('UID') || ''
+    const cancel = readCancellation(summary, description, get('STATUS'))
 
     if (!summary || !dtstart) continue
 
@@ -160,7 +162,7 @@ function parseICal(text: string) {
 
     if (dateStr < todayPT()) continue
 
-    events.push({ summary, description, rawDescription: get('DESCRIPTION').slice(0, 300), location, dateStr, timeStr, endTimeStr, url, image, uid })
+    events.push({ summary: cancel.title, cancelled: cancel.cancelled, description, legacyDescription, rawDescription: get('DESCRIPTION').slice(0, 300), location, dateStr, timeStr, endTimeStr, url, image, uid })
   }
 
   events.sort((a, b) => new Date(a.dateStr).getTime() - new Date(b.dateStr).getTime())
@@ -421,114 +423,104 @@ export async function importFeed(params: { feedUrl: string; organization: string
     }
     const results = []
 
+    // The `sources` row this feed belongs to (part 1 copied existing feeds; a
+    // feed connected since then is added here). null = tables not set up yet.
+    const sourceId = fromFile ? null : await ensureSource({
+      town, organization, method: isSquarespace ? 'squarespace' : 'ical', urls: [sourceUrl], legacyFeedId: feedId,
+    })
+    let cancelled = 0
+
     for (const ev of events) {
       try {
-        // Dedup checks run BEFORE auto-moderation. Previously auto-rejected
-        // events were inserted on every sync, creating a new rejected copy
-        // every 6 hours.
-        if (ev.uid) {
-          const { data: existingEvent } = await supabase
-            .from('events')
-            .select('id, date, time, end_time, status, feed_id, status_before_removal, description')
-            .eq('ical_uid', ev.uid)
-            .limit(1)
-
-          const { data: rejectedUid } = await supabase
-            .from('rejected_uids')
-            .select('id')
-            .eq('ical_uid', ev.uid)
-            .limit(1)
-
-          if (rejectedUid && rejectedUid.length > 0) {
-            skipped++
-            continue
-          }
-
-          if (existingEvent && existingEvent.length > 0) {
-            // Squarespace: keep the schedule in sync if the org changed the date/time.
-            // Only date/time fields — titles, descriptions and categories edited by
-            // admins are never overwritten.
-            const current = existingEvent[0]
-            // Back in the source after being hidden as "removed by source" and not yet
-            // reviewed → restore it automatically.
-            if (current.status_before_removal) {
-              await supabase.from('events')
-                .update({ status: current.status_before_removal, status_before_removal: null, removed_from_source_at: null })
-                .eq('id', current.id)
-              current.status = current.status_before_removal
-              restored++
-            }
-            // Link events imported before feed_id existed (never re-link another feed's event)
-            if (current.feed_id == null && feedId != null) {
-              await supabase.from('events').update({ feed_id: feedId }).eq('id', current.id)
-            }
-            // Repair descriptions that were saved cut short (an older importer didn't
-            // join folded iCal lines, so only the first line was kept). Only when the
-            // saved text is the start of the feed's text — an admin edit never matches,
-            // so edits are still never overwritten.
-            sample(ev, 'source id', current.description)
-            if (ev.description && isTruncatedVersion(current.description, ev.description)) {
-              const { error: descError } = await supabase.from('events').update({ description: ev.description }).eq('id', current.id)
-              if (!descError) descriptionsFixed++
-            } else if (!descriptionMismatch && ev.description && current.description &&
-                       current.description.length < ev.description.length * 0.6) {
-              descriptionMismatch = { title: ev.summary, saved: current.description.slice(0, 160), feed: ev.description.slice(0, 160) }
-            }
-            const scheduleChanged =
-              current.date !== ev.dateStr ||
-              (current.time || '') !== (ev.timeStr || '') ||
-              (current.end_time || '') !== (ev.endTimeStr || '')
-            if (isSquarespace && scheduleChanged && current.status !== 'rejected') {
-              const { error: updateError } = await supabase
-                .from('events')
-                .update({ date: ev.dateStr, time: ev.timeStr, end_time: ev.endTimeStr || null })
-                .eq('id', current.id)
-              if (!updateError) {
-                updated++
-                continue
-              }
-            }
-            skipped++
-            continue
-          }
+        // A title like "Canceled: Teen Advisory Board" is the event, cancelled.
+        const cancel = readCancellation(ev.summary, ev.description)
+        const title = cancel.title
+        const isCancelled = ev.cancelled === true || cancel.cancelled
+        const snapshot: Snapshot = {
+          title, date: ev.dateStr, time: ev.timeStr || null, end_time: ev.endTimeStr || null, description: ev.description || null,
         }
 
-        const { data: existingEvents } = await supabase
-          .from('events')
-          .select('id, ical_uid, description, feed_id')
-          .eq('title', ev.summary)
-          .eq('date', ev.dateStr)
-          .eq('town', town)
-          .limit(1)
+        // Matching runs BEFORE auto-moderation, so an event rejected earlier isn't
+        // inserted again as a new rejected copy on every sync.
+        if (ev.uid) {
+          const { data: rejectedUid } = await supabase
+            .from('rejected_uids').select('id').eq('ical_uid', ev.uid).limit(1)
+          if (rejectedUid && rejectedUid.length > 0) { skipped++; continue }
+        }
 
-        if (existingEvents && existingEvents.length > 0) {
-          const match = existingEvents[0]
-          // Same event already here from AI extraction, a form, or an older importer
-          // (no feed): this feed takes it over — source ID + feed link — so it isn't
-          // listed twice and future syncs keep it current. Status and any edits stay.
-          // Never takes an event that belongs to another feed.
-          if (match.feed_id == null && feedId != null && !match.ical_uid && ev.uid) {
-            const { error: adoptError } = await supabase
-              .from('events')
-              .update({ ical_uid: ev.uid, feed_id: feedId })
-              .eq('id', match.id)
-            if (!adoptError) { adopted++; match.ical_uid = ev.uid }
+        const current = await findExistingEvent({
+          sourceId, externalUid: ev.uid || null, title, date: ev.dateStr, time: ev.timeStr, town,
+        })
+
+        if (current) {
+          const update: Record<string, unknown> = {}
+          // Back in the source after being hidden as "removed by source" and not yet
+          // reviewed → restore it automatically.
+          if (current.status_before_removal) {
+            Object.assign(update, { status: current.status_before_removal, status_before_removal: null, removed_from_source_at: null })
+            current.status = current.status_before_removal
+            restored++
           }
-          sample(ev, 'title + date', match.description)
-          if (ev.description && isTruncatedVersion(match.description, ev.description)) {
-            const { error: descError } = await supabase.from('events').update({ description: ev.description }).eq('id', match.id)
-            if (!descError) descriptionsFixed++
+          // Link to this feed if nothing else owns it (AI / by hand / pre-feed_id import).
+          if (current.feed_id == null && feedId != null) update.feed_id = feedId
+          if (!current.ical_uid && ev.uid && current.matchedBy !== 'other source') update.ical_uid = ev.uid
+          if (current.matchedBy === 'other source' && current.feed_id == null && feedId != null && !current.ical_uid && ev.uid) {
+            update.ical_uid = ev.uid
+            adopted++
           }
-          if (isSquarespace && !match.ical_uid && ev.uid?.startsWith(SQUARESPACE_UID_PREFIX)) {
-            await supabase.from('events').update({ ical_uid: ev.uid }).eq('id', match.id)
+
+          // Cut-off descriptions from an older importer (only when the saved text is the
+          // start of the feed's text — an admin edit never matches).
+          sample(ev, current.matchedBy, current.description)
+          const savedByOldCleanup = !current.snapshot && current.matchedBy !== 'other source' &&
+            !!ev.legacyDescription && current.description === ev.legacyDescription && ev.description !== ev.legacyDescription
+          if (savedByOldCleanup) {
+            update.description = ev.description
+            descriptionsFixed++
+          } else if (ev.description && isTruncatedVersion(current.description, ev.description)) {
+            update.description = ev.description
+            descriptionsFixed++
+          } else if (!descriptionMismatch && ev.description && current.description &&
+                     current.description.length < ev.description.length * 0.6) {
+            descriptionMismatch = { title, saved: current.description.slice(0, 160), feed: ev.description.slice(0, 160) }
           }
+
+          // Changes the source made since last time, to fields nobody edited in Admin;
+          // plus cancellation from any source that lists it.
+          const fromSource = changesFromSource(current, { ...snapshot, cancelled: isCancelled })
+          // Squarespace events linked before snapshots existed keep their old rule:
+          // the schedule follows the source.
+          if (!current.snapshot && isSquarespace && current.matchedBy !== 'other source') {
+            if (current.date !== ev.dateStr) fromSource.date = ev.dateStr
+            if ((current.time || '') !== (ev.timeStr || '')) fromSource.time = ev.timeStr
+            if ((current.end_time || '') !== (ev.endTimeStr || '')) fromSource.end_time = ev.endTimeStr || null
+          }
+          // Saved earlier as "Canceled: X" → show the plain title with the Cancelled label.
+          const savedCancel = readCancellation(current.title)
+          if (savedCancel.cancelled && savedCancel.title === title) fromSource.title = title
+          if (fromSource.cancelled_at && current.status === 'pending') {
+            Object.assign(fromSource, { status: 'rejected', rejected_note: 'Cancelled by the organizer.' })
+          }
+          if (fromSource.cancelled_at) cancelled++
+          const changedFields = Object.keys(fromSource).filter(k => k !== 'cancelled_at' && k !== 'status' && k !== 'rejected_note')
+          Object.assign(update, fromSource)
+
+          if (Object.keys(update).length > 0) {
+            const { error: updateError } = await supabase.from('events').update(update).eq('id', current.id)
+            if (updateError) console.error('Update failed for:', title, updateError.message)
+            else if (changedFields.length > 0) updated++
+          }
+          await linkEventSource(current.id, sourceId, ev.uid, snapshot)
           skipped++
           continue
         }
 
+        // Never seen, and already cancelled → nothing to list.
+        if (isCancelled) { skipped++; continue }
+
         // Auto-moderation — new administrative events are stored once as rejected,
         // and their uid is recorded so later syncs skip them above.
-        if (shouldAutoReject(ev.summary)) {
+        if (shouldAutoReject(title)) {
           if (ev.uid) {
             await supabase.from('rejected_uids').upsert(
               [{ ical_uid: ev.uid, organization: displayName }],
@@ -536,7 +528,7 @@ export async function importFeed(params: { feedUrl: string; organization: string
             )
           }
           await supabase.from('events').insert([{
-            title: ev.summary,
+            title,
             date: ev.dateStr,
             time: ev.timeStr,
             end_time: ev.endTimeStr || null,
@@ -558,16 +550,16 @@ export async function importFeed(params: { feedUrl: string; organization: string
         }
 
         const { categories, tags } = await categorizeEvent({
-          title: ev.summary,
+          title,
           description: ev.description,
           organization: displayName,
           location: ev.location,
           town,
         })
 
-        const { error } = await supabase.from('events').insert([
+        const { data: inserted, error } = await supabase.from('events').insert([
           {
-            title: ev.summary,
+            title,
             date: ev.dateStr,
             time: ev.timeStr,
             end_time: ev.endTimeStr || null,
@@ -584,13 +576,14 @@ export async function importFeed(params: { feedUrl: string; organization: string
             town,
             feed_id: feedId,
           },
-        ])
+        ]).select('id').single()
 
-        if (!error) {
+        if (!error && inserted) {
           imported++
-          results.push({ title: ev.summary, date: ev.dateStr, categories, tags })
+          results.push({ title, date: ev.dateStr, categories, tags })
+          await linkEventSource(inserted.id, sourceId, ev.uid, snapshot)
         } else {
-          console.error('Insert error for:', ev.summary, error)
+          console.error('Insert error for:', title, error)
         }
       } catch (err) {
         console.error('Error processing event:', ev.summary, err)
@@ -650,11 +643,14 @@ export async function importFeed(params: { feedUrl: string; organization: string
         ignoreDuplicates: true,
       })
 
+    await markSourceChecked(sourceId, { newEvents: imported })
+
     return respond({
       success: true,
       imported,
       skipped,
       updated,
+      cancelled,
       total: events.length,
       results,
       source: fromFile ? 'file' : isSquarespace ? 'squarespace' : 'ical',

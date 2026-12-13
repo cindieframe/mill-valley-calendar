@@ -21,6 +21,7 @@ export type CalEvent = {
   meeting_link?: string | null
   town?: string | null
   tags?: string | null       // comma list, e.g. "free,music"
+  cancelled_at?: string | null   // cancelled by the organizer: still listed, labelled, not counted
   cats: string[]             // from events.category (app/events.ts shapeEvents)
 }
 

@@ -1,10 +1,10 @@
-import ICAL from 'ical.js'
 import Anthropic from '@anthropic-ai/sdk'
 import { supabaseAdmin as supabase } from './supabaseAdmin'
 import { shouldAutoReject, AUTO_REJECT_NOTE } from './moderation'
 import { findSquarespaceEventList } from './squarespace'
 import { importFeed } from './importFeed'
-import { categorizeEvent, categoryPromptGuide, cleanCategories, cleanTags, finalize } from './categorize'
+import { categoryPromptGuide, cleanCategories, cleanTags, finalize } from './categorize'
+import { findExistingEvent, linkEventSource, changesFromSource, readCancellation, type Snapshot } from './eventMatch'
 
 const anthropic = new Anthropic({
   apiKey: process.env.ANTHROPIC_API_KEY,
@@ -92,86 +92,40 @@ function respond(body: any, init?: { status?: number }): PageResult {
 // Reads ONE web page for events: an iCal feed linked from it, a Squarespace
 // events list (connected for auto-sync), or AI extraction of the page text.
 // No auth here — api/extract-events checks the caller first.
+// sourceId: the `sources` row (event_sources links + same-source matching).
+// saveInOrder: when several pages of one source are read in parallel, saving is
+// done one page at a time so an event found on two pages is saved once.
 export async function extractFromPage(params: {
   websiteUrl: string
   organization: string
   isAggregator: boolean
   town: string
+  sourceId?: number | null
+  saveInOrder?: <T>(fn: () => Promise<T>) => Promise<T>
 }): Promise<PageResult> {
   const { websiteUrl, organization, isAggregator, town } = params
+  const sourceId = params.sourceId ?? null
+  const saveInOrder = params.saveInOrder ?? (<T,>(fn: () => Promise<T>) => fn())
   try {
-    // Step 1 — try to find an iCal feed first
+    // Step 1 — the page links a calendar feed: connect it for automatic sync
+    // (same as a feed added on the iCal tab) instead of a one-off copy.
     const detectedFeed = await detectIcalFeed(websiteUrl)
     if (detectedFeed) {
-      try {
-        const feedRes = await fetch(detectedFeed, {
-          headers: { 'User-Agent': 'Mozilla/5.0 (compatible; Townstir/1.0; +https://www.townstir.com)' },
-          signal: AbortSignal.timeout(10000),
-        })
-        const feedText = await feedRes.text()
-        const jcalData = ICAL.parse(feedText)
-        const comp = new ICAL.Component(jcalData)
-        const vevents = comp.getAllSubcomponents('vevent')
-        const today = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Los_Angeles' })
-        let imported = 0
-        let skipped = 0
-        const results = []
-
-        for (const vevent of vevents) {
-          const ev = new ICAL.Event(vevent)
-          const start = ev.startDate?.toJSDate()
-          // Always Pacific: the server runs in UTC
-          const dateStr = start ? new Date(start).toLocaleDateString('en-CA', { timeZone: 'America/Los_Angeles' }) : null
-          if (!dateStr || dateStr < today) { skipped++; continue }
-
-          const { data: existing } = await supabase
-            .from('events').select('id').eq('title', ev.summary || '').eq('date', dateStr).single()
-          if (existing) { skipped++; continue }
-
-          const timeStr = start ? new Date(start).toLocaleTimeString('en-US', { timeZone: 'America/Los_Angeles', hour: 'numeric', minute: '2-digit' }) : null
-
-          const { categories, tags } = await categorizeEvent({
-            title: ev.summary || '',
-            description: ev.description,
-            organization,
-            location: ev.location,
-            town,
-          })
-
-          const { error } = await supabase.from('events').insert([{
-            title: ev.summary || 'Untitled Event',
-            date: dateStr,
-            time: timeStr,
-            location: ev.location || organization,
-            address: ev.location || '',
-            organization: organization,
-            category: categories,
-            tags,
-            description: ev.description || '',
-            website: vevent.getFirstPropertyValue('url') || websiteUrl,
-            status: 'pending',
-            is_aggregator: isAggregator,
-            extracted_organizer: null,
-            town,
-          }])
-
-          if (!error) {
-            imported++
-            results.push({ title: ev.summary, date: dateStr, time: timeStr, categories, tags })
-          } else {
-            skipped++
-          }
-        }
-
+      const { body: data } = await importFeed({ feedUrl: detectedFeed, organization, town })
+      if (!data.error) {
+        const alreadyHave = (data.skipped || 0) + (data.updated || 0)
         return respond({
-          success: true, imported, skipped,
-          total: imported + skipped, results, errors: [],
+          success: true,
+          imported: data.imported,
+          skipped: alreadyHave,
+          total: data.total,
+          results: data.results || [],
+          errors: [],
           feedDetected: detectedFeed,
-          message: `✅ Found iCal feed automatically! Used ${detectedFeed} instead of scraping.`
+          message: `✅ Calendar feed found — connected for automatic sync. Imported ${data.imported} new events (${alreadyHave} already on Townstir).`,
         })
-      } catch {
-        // iCal parse failed — fall through
       }
+      // If the feed import failed, fall through to the other methods
     }
 
     // Step 1.5 — Squarespace events page: connect it as an auto-synced source.
@@ -336,7 +290,8 @@ Return ONLY valid JSON, no markdown, no explanation. Use this exact shape:
       "category": "outdoors,arts",
       "tags": "free,family",
       "image_url": "https://... or null",
-      "cost": "e.g. $30 ADV / $35 DOS, or Free, or null if unknown",${aggregatorField}
+      "cost": "e.g. $30 ADV / $35 DOS, or Free, or null if unknown",
+      "cancelled": false,${aggregatorField}
     }
   ],
   "errors": ["reason if any events were skipped or uncertain"]
@@ -348,7 +303,9 @@ Rules:
 - If a date is ambiguous or you cannot determine the year, skip that event and note it in errors
 - If you find no upcoming events, return an empty events array
 - For image_url: match the event poster or image to the correct event using the AVAILABLE IMAGE URLS list. Prefer images that contain the artist/event name in the URL. Do not reuse the same image for multiple events.
-- For cost: extract the ticket price or admission cost exactly as shown on the page (e.g. "$30 ADV / $35 DOS"). If free, use "Free". If unknown, use null.`
+- For cost: extract the ticket price or admission cost exactly as shown on the page (e.g. "$30 ADV / $35 DOS"). If free, use "Free". If unknown, use null.
+- cancelled: true if the page says this event is cancelled or postponed; keep the title without the word "Cancelled".
+- List each event once, even if the page shows it in more than one place (e.g. a featured box and the full list).`
 
     // Busy pages (theaters, venues) can list 50+ events; at the old 4,000-token
     // cap the JSON was cut off mid-list and the whole result was thrown away.
@@ -382,71 +339,94 @@ Rules:
 
     let imported = 0
     let skipped = 0
-    const results = []
+    let updated = 0
+    const results: any[] = []
 
-    for (const ev of parsed.events) {
-      if (!ev.date || !/^\d{4}-\d{2}-\d{2}$/.test(ev.date)) { skipped++; continue }
-      if (ev.date < today) { skipped++; continue }
+    await saveInOrder(async () => {
+      for (const ev of parsed.events) {
+        if (!ev.date || !/^\d{4}-\d{2}-\d{2}$/.test(ev.date)) { skipped++; continue }
+        if (ev.date < today) { skipped++; continue }
+        if (!ev.title) { skipped++; continue }
 
-      if (shouldAutoReject(ev.title)) {
-        await supabase.from('events').insert([{
-          title: ev.title,
+        const cancel = readCancellation(ev.title, ev.description)
+        const title = cancel.title
+        const isCancelled = ev.cancelled === true || cancel.cancelled
+        const snapshot: Snapshot = { title, date: ev.date, time: ev.time || null, end_time: null, description: ev.description || null }
+
+        // Already on Townstir? (this source — even reworded — or another source's identical listing)
+        const existing = await findExistingEvent({ sourceId, title, date: ev.date, time: ev.time || null, town })
+        if (existing) {
+          const change = changesFromSource(existing, { ...snapshot, cancelled: isCancelled }, ['time'])
+          if (change.cancelled_at && existing.status === 'pending') Object.assign(change, { status: 'rejected', rejected_note: 'Cancelled by the organizer.' })
+          if (Object.keys(change).length > 0) {
+            const { error } = await supabase.from('events').update(change).eq('id', existing.id)
+            if (!error) updated++
+          }
+          await linkEventSource(existing.id, sourceId, null, snapshot)
+          skipped++
+          continue
+        }
+        if (isCancelled) { skipped++; continue }
+
+        if (shouldAutoReject(title)) {
+          const { data: rejected } = await supabase.from('events').insert([{
+            title,
+            date: ev.date,
+            time: ev.time || null,
+            location: ev.location || organization,
+            address: ev.location || '',
+            organization: organization,
+            category: 'gov',
+            tags: '',
+            description: ev.description || '',
+            website: ev.website || websiteUrl,
+            status: 'rejected',
+            rejected_note: AUTO_REJECT_NOTE,
+            town,
+          }]).select('id').single()
+          // Linked, so the next read matches it instead of adding another rejected copy.
+          if (rejected) await linkEventSource(rejected.id, sourceId, null, snapshot)
+          skipped++
+          continue
+        }
+
+        let imageUrl = ev.image_url || null
+        if (!imageUrl && ev.website && ev.website.startsWith('http')) {
+          imageUrl = await fetchOgImage(ev.website)
+        }
+
+        const tagged = finalize(cleanCategories(ev.category), cleanTags(ev.tags), `${title} ${ev.description || ''}`)
+
+        const { data: inserted, error } = await supabase.from('events').insert([{
+          title,
           date: ev.date,
           time: ev.time || null,
           location: ev.location || organization,
           address: ev.location || '',
           organization: organization,
-          category: 'gov',
-          tags: '',
+          category: tagged.categories,
+          tags: tagged.tags,
           description: ev.description || '',
           website: ev.website || websiteUrl,
-          status: 'rejected',
-          rejected_note: AUTO_REJECT_NOTE,
+          image_url: imageUrl,
+          cost: ev.cost || null,
+          status: 'pending',
+          is_aggregator: isAggregator,
+          extracted_organizer: isAggregator ? (ev.extracted_organizer || null) : null,
           town,
-        }])
-        skipped++
-        continue
+        }]).select('id').single()
+
+        if (!error && inserted) {
+          imported++
+          results.push({ title, date: ev.date, time: ev.time, categories: tagged.categories, tags: tagged.tags })
+          await linkEventSource(inserted.id, sourceId, null, snapshot)
+        } else {
+          skipped++
+        }
       }
+    })
 
-      const { data: existing } = await supabase
-        .from('events').select('id').eq('title', ev.title).eq('date', ev.date).single()
-      if (existing) { skipped++; continue }
-
-      let imageUrl = ev.image_url || null
-      if (!imageUrl && ev.website && ev.website.startsWith('http')) {
-        imageUrl = await fetchOgImage(ev.website)
-      }
-
-      const tagged = finalize(cleanCategories(ev.category), cleanTags(ev.tags), `${ev.title} ${ev.description || ''}`)
-
-      const { error } = await supabase.from('events').insert([{
-        title: ev.title,
-        date: ev.date,
-        time: ev.time || null,
-        location: ev.location || organization,
-        address: ev.location || '',
-        organization: organization,
-        category: tagged.categories,
-        tags: tagged.tags,
-        description: ev.description || '',
-        website: ev.website || websiteUrl,
-        image_url: imageUrl,
-        cost: ev.cost || null,
-        status: 'pending',
-        is_aggregator: isAggregator,
-        extracted_organizer: isAggregator ? (ev.extracted_organizer || null) : null,
-        town,
-      }])
-
-      if (!error) {
-        imported++
-        results.push({ title: ev.title, date: ev.date, time: ev.time, categories: tagged.categories, tags: tagged.tags })
-      } else {
-        skipped++
-      }
-    }
-
-    return respond({ success: true, imported, skipped, total: parsed.events.length, results, errors: parsed.errors || [] })
+    return respond({ success: true, imported, skipped, updated, total: parsed.events.length, results, errors: parsed.errors || [] })
 
   } catch (error) {
     console.error('Extract page error:', websiteUrl, error)

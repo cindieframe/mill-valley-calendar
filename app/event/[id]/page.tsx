@@ -80,7 +80,7 @@ export default async function EventPage({ params }: Params) {
   const cost = ev.cost?.trim() || (free ? 'Free' : '')
   const desc = ev.description ? paragraphs(ev.description) : []
   const orgSlug = ev.organization?.toLowerCase().replace(/ /g, '-')
-  const eventStatus = /\b(cancel+ed)\b/i.test(ev.title) ? 'https://schema.org/EventCancelled'
+  const eventStatus = ev.cancelled_at || /\b(cancel+ed)\b/i.test(ev.title) ? 'https://schema.org/EventCancelled'
     : /\bpostponed\b/i.test(ev.title) ? 'https://schema.org/EventPostponed'
     : 'https://schema.org/EventScheduled'
   // "Last verified": when the organizer's own calendar last listed it (feed events),
@@ -132,6 +132,7 @@ export default async function EventPage({ params }: Params) {
           </div>
         )}
 
+        {ev.cancelled_at && <p className={s.cancelledBanner}>Cancelled by the organizer</p>}
         <h1 className={s.title}>{tidyTitle(ev.title)}</h1>
 
         {ev.organization && (

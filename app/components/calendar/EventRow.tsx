@@ -61,12 +61,12 @@ export default function EventRow({ ev, isOpen, showTown, onToggle, onAction }: {
         <span className={s.left}>
           <span className={s.when}>
             <span className={s.dayLabel}>{shortDay(ev.date)}</span>
-            <span className={s.time}>{timeLabel(ev)}</span>
+            <span className={`${s.time} ${ev.cancelled_at ? s.struck : ''}`}>{timeLabel(ev)}</span>
           </span>
-          {free && <span className={s.free}>Free</span>}
+          {ev.cancelled_at ? <span className={s.cancelled}>Cancelled</span> : free && <span className={s.free}>Free</span>}
         </span>
         <span className={s.mid}>
-          <span className={s.title}>{tidyTitle(ev.title)}</span>
+          <span className={`${s.title} ${ev.cancelled_at ? s.titleCancelled : ''}`}>{tidyTitle(ev.title)}</span>
           <span className={s.meta}>
             {showTown && ev.town && <><span className={s.townTag}>{townLabel(ev.town)}</span> <span className={s.sep}>·</span> </>}
             {ev.organization && <span className={s.org}>{ev.organization}</span>}

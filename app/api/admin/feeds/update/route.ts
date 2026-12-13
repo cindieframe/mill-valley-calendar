@@ -33,6 +33,8 @@ export async function POST(request: NextRequest) {
       .select('id, organization, url, town, active, last_synced')
       .single()
     if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+    // Keep the Sources list in step (no-op if part 1's tables aren't there).
+    await supabaseAdmin.from('sources').update({ status: active ? 'active' : 'paused' }).eq('legacy_feed_id', id)
     return NextResponse.json({ feed: data })
   }
 
@@ -48,6 +50,7 @@ export async function POST(request: NextRequest) {
     .select('id, organization, url, town, active, last_synced')
     .single()
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  await supabaseAdmin.from('sources').update({ town: newTown }).eq('legacy_feed_id', id)
 
   const today = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Los_Angeles' })
   const { count, error: eventsError } = await supabaseAdmin

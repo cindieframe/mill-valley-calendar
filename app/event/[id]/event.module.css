@@ -16,6 +16,7 @@
 .dot { width: 9px; height: 9px; border-radius: 50%; flex: none; }
 
 .title { font: 600 40px/1.12 var(--font-serif), Georgia, serif; letter-spacing: -0.5px; margin-bottom: 10px; }
+.cancelledBanner { display: inline-block; margin: 0 0 10px; padding: 4px 12px; border-radius: 8px; background: #FBEAE5; color: #A3361F; font-size: 15px; font-weight: 700; }
 .byline { font-size: 16px; color: var(--ink-soft); margin-bottom: 24px; }
 .org { composes: orgName from '../../components/site/site.module.css'; color: var(--green) !important; text-decoration: none; }
 @media (hover: hover) { .org:hover { text-decoration: underline; text-underline-offset: 3px; } }
