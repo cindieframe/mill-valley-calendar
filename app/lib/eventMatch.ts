@@ -182,9 +182,13 @@ export class MatchIndex {
     const candidates = this.byDate.get(p.date) || []
     if (!candidates.length) return null
     const timesConflict = (c: Row) => !!(c.time && p.time) && !sameTime(c.time, p.time)
+    // Different ids from the source normally mean different events — except an
+    // identical listing (same title words, date AND time): sources such as LibCal
+    // list one session twice under two ids when it's in two of their calendars.
+    const identical = (c: Row) => sameTitle(c.title, p.title) && !!c.time && !!p.time && sameTime(c.time, p.time)
     const differentIds = (c: Row) => {
       const theirUid = this.mine.get(c.id)?.uid || c.ical_uid
-      return !!(p.externalUid && theirUid && theirUid !== p.externalUid)
+      return !!(p.externalUid && theirUid && theirUid !== p.externalUid) && !identical(c)
     }
 
     // 2. Same source: a reworded title (AI re-read) or the same event found on two pages.
