@@ -57,17 +57,26 @@ function MillValley() {
   )
 }
 
+// A drawing per town, falling back to one per county. Mt Tam belongs to all of
+// Marin (Cindie, Dec 13), so every Marin town — and the Marin-wide page — uses it.
 const ART: Record<string, () => React.ReactElement> = {
   'mill-valley': MillValley,
 }
-
-/** True when the town has a drawing (the masthead leaves room for it). */
-export function hasTownArt(townSlug: string) {
-  return townSlug in ART
+const COUNTY_ART: Record<string, () => React.ReactElement> = {
+  marin: MillValley,
 }
 
-export default function TownArt({ townSlug }: { townSlug: string }) {
-  const Drawing = ART[townSlug]
+function drawingFor(townSlug: string, county?: string | null) {
+  return ART[townSlug] || COUNTY_ART[(county || '').toLowerCase()] || COUNTY_ART[townSlug]
+}
+
+/** True when the town has a drawing (the masthead leaves room for it). */
+export function hasTownArt(townSlug: string, county?: string | null) {
+  return !!drawingFor(townSlug, county)
+}
+
+export default function TownArt({ townSlug, county }: { townSlug: string; county?: string | null }) {
+  const Drawing = drawingFor(townSlug, county)
   if (!Drawing) return null
   return (
     <svg className={s.townArt} viewBox="0 0 640 120" preserveAspectRatio="xMaxYMax meet" aria-hidden="true" focusable="false">

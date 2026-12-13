@@ -323,15 +323,17 @@ export default function CalendarV2({ townSlug, townName, isCounty, events, towns
 
   const pillClass = (on: boolean) => `${s.pill} ${on ? s.pillOn : ''}`
   const optClass = (on: boolean) => `${s.opt} ${on ? s.optOn : ''}`
+  // County of this page's town (for the masthead drawing); a county page is its own county.
+  const townCounty = isCounty ? townSlug : towns.find(tw => tw.slug === townSlug)?.county ?? null
 
   return (
     <div className={s.page}>
       <SiteHeader townSlug={townSlug} townName={townName} active="events" onPostEvent={() => t('post_event_clicked')} />
 
       <main className={s.wrap}>
-        <section className={`${s.masthead} ${hasTownArt(townSlug) ? s.mastheadArt : ''}`}>
+        <section className={`${s.masthead} ${hasTownArt(townSlug, townCounty) ? s.mastheadArt : ''}`}>
           <div className={s.townRow}>
-            <TownArt townSlug={townSlug} />
+            <TownArt townSlug={townSlug} county={townCounty} />
             <div className={s.townHead}>
             <h1 className={s.townName}>{townName}</h1>
             <div className={s.townMenuWrap}>

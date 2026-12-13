@@ -28,8 +28,9 @@
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 44px; padding: 0 16px; border: 1.5px solid var(--border); border-radius: 8px; background: var(--paper); font: 600 15px var(--font-sans), system-ui, sans-serif; color: var(--ink) !important; text-decoration: none; cursor: pointer; white-space: nowrap; }
 .btnDark { border-color: var(--ink); background: var(--ink); color: #fff !important; }
 .btnDark:disabled { opacity: .5; cursor: default; }
+.btnGreen { border-color: var(--green); background: var(--green); color: #fff !important; }
 .btnAmber { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 18px; border: 0; border-radius: 6px; background: var(--amber); color: var(--ink) !important; font: 700 15px var(--font-sans), system-ui, sans-serif; text-decoration: none; cursor: pointer; white-space: nowrap; }
-@media (hover: hover) { .btn:not(.btnDark):hover { background: var(--tint); } }
+@media (hover: hover) { .btn:not(.btnDark):not(.btnGreen):hover { background: var(--tint); } .btnGreen:hover { background: #24573A; border-color: #24573A; } }
 
 /* ── Search box (calendar, homepage) ── */
 .search { display: flex; align-items: center; gap: 8px; height: 52px; background: var(--paper); border: 1.5px solid var(--border-search); border-radius: 8px; padding: 0 6px 0 14px; box-shadow: 0 1px 3px rgba(28,27,24,.06); }

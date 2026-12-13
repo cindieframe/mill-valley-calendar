@@ -96,6 +96,7 @@
 
 /* ── List ── */
 .list { padding-bottom: 64px; }
+.list > div:first-child > .day { margin-top: 4px; }   /* count line reads as the list's heading */
 .day { margin: 14px 0 0; padding: 10px 0 8px; border-top: 1.5px solid var(--ink); font: 600 22px var(--font-serif), Georgia, serif; }
 .item { border-bottom: 1px solid var(--rule-light); }
 /* The next day's heading rule follows; skip the divider under a day's last event. */

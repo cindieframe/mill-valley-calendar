@@ -123,7 +123,7 @@ export default function HomeClient({ initialTown, initialCandidates, towns }: {
         <img src={HERO_IMAGE} alt="" className={s.heroImg} fetchPriority="high" />
         <div className={s.heroShade} />
         <div className={s.heroInner}>
-          <h1 className={s.heroTitle}>What’s happening near you</h1>
+          <h1 className={s.heroTitle}>What’s happening in {town.slug === 'marin' ? 'Marin' : town.name}</h1>
           <form className={`${site.search} ${s.heroSearch}`} role="search" onSubmit={handleSearch}>
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#5E5A50" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></svg>
             <label htmlFor="home-search" className={site.srOnly}>Search events</label>
@@ -131,7 +131,7 @@ export default function HomeClient({ initialTown, initialCandidates, towns }: {
             <button type="submit" className={site.searchBtn} disabled={searching}>{searching ? 'Searching…' : 'Search'}</button>
           </form>
           <div className={s.heroTown}>
-            <span>{town.slug === 'marin' ? 'All of Marin County' : `${town.name}, CA`} ·</span>
+            <span>Not in {town.slug === 'marin' ? 'Marin' : town.name}?</span>
             <span className={`${cal.townMenuWrap} ${s.heroMenuWrap}`}>
               <button className={s.heroTownBtn} data-town-button aria-expanded={menuOpen} aria-haspopup="dialog" onClick={() => setMenuOpen(o => !o)}>Change town</button>
               {menuOpen && <TownMenu towns={towns} current={town.slug} onPick={pickTown} onClose={closeMenu} />}
@@ -144,7 +144,7 @@ export default function HomeClient({ initialTown, initialCandidates, towns }: {
         <nav className={s.quick} aria-label={`${town.name} events`}>
           <Link className={site.btn} href={`/${town.slug}/today`} onClick={browseAll}>Today</Link>
           <Link className={site.btn} href={`/${town.slug}/this-weekend`} onClick={browseAll}>This weekend</Link>
-          <Link className={`${site.btn} ${site.btnDark}`} href={`/${town.slug}`} onClick={browseAll}>All {town.name} events →</Link>
+          <Link className={`${site.btn} ${site.btnGreen}`} href={`/${town.slug}`} onClick={browseAll}>All {town.name} events →</Link>
         </nav>
 
         <section className={s.section}>
