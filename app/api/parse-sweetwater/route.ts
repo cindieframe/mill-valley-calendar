@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin as supabase } from "../../lib/supabaseAdmin";
 import { requireAdmin, canManageTown, forbiddenTown } from "../../lib/adminAuth";
 import { parseSweetwater } from "@/lib/email-parsers/sweetwater";
-import { ensureSource, findExistingEvent, linkEventSource, markSourceChecked } from "../../lib/eventMatch";
+import { ensureSource, createMatcher, markSourceChecked } from "../../lib/eventMatch";
 
 const SWEETWATER_TOWN = "Mill Valley";
 
@@ -45,21 +45,25 @@ export async function POST(req: NextRequest) {
   const sourceId = await ensureSource({ town: SWEETWATER_TOWN, organization: "Sweetwater Music Hall", method: "email" });
   let inserted = 0;
   let skipped = 0;
+  const matcher = await createMatcher({ sourceId, town: SWEETWATER_TOWN, dates: events.map(e => e.date), uids: [] });
 
   for (const event of events) {
     const snapshot = { title: event.title, date: event.date, time: event.time || null, end_time: null, description: null };
-    const existing = await findExistingEvent({ sourceId, title: event.title, date: event.date, time: event.time, town: SWEETWATER_TOWN });
+    const existing = matcher.match({ title: event.title, date: event.date, time: event.time });
     if (existing) {
-      await linkEventSource(existing.id, sourceId, null, snapshot);
+      const { snapshot: _prev, matchedBy: _by, ...row } = existing;
+      matcher.record(row, null, snapshot);
       skipped++;
       continue;
     }
     const { data: created, error } = await supabase.from("events").insert([event]).select("id").single();
     if (!error && created) {
       inserted++;
-      await linkEventSource(created.id, sourceId, null, snapshot);
+      matcher.record({ id: created.id, title: event.title, date: event.date, time: event.time || null, end_time: null, description: null,
+        status: "pending", cancelled_at: null, ical_uid: null, feed_id: null, status_before_removal: null }, null, snapshot);
     } else skipped++;
   }
+  await matcher.flush();
   await markSourceChecked(sourceId, { newEvents: inserted });
 
   return NextResponse.json({ inserted, skipped });

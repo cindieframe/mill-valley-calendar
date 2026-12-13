@@ -4,7 +4,7 @@ import { shouldAutoReject, AUTO_REJECT_NOTE } from './moderation'
 import { findSquarespaceEventList } from './squarespace'
 import { importFeed } from './importFeed'
 import { categoryPromptGuide, cleanCategories, cleanTags, finalize } from './categorize'
-import { findExistingEvent, linkEventSource, changesFromSource, readCancellation, type Snapshot } from './eventMatch'
+import { createMatcher, changesFromSource, readCancellation, type Snapshot } from './eventMatch'
 
 const anthropic = new Anthropic({
   apiKey: process.env.ANTHROPIC_API_KEY,
@@ -343,6 +343,8 @@ Rules:
     const results: any[] = []
 
     await saveInOrder(async () => {
+      // Loaded inside the ordered step, so it sees what earlier pages of this source saved.
+      const matcher = await createMatcher({ sourceId, town, dates: parsed.events.map((e: any) => e.date), uids: [] })
       for (const ev of parsed.events) {
         if (!ev.date || !/^\d{4}-\d{2}-\d{2}$/.test(ev.date)) { skipped++; continue }
         if (ev.date < today) { skipped++; continue }
@@ -354,7 +356,7 @@ Rules:
         const snapshot: Snapshot = { title, date: ev.date, time: ev.time || null, end_time: null, description: ev.description || null }
 
         // Already on Townstir? (this source — even reworded — or another source's identical listing)
-        const existing = await findExistingEvent({ sourceId, title, date: ev.date, time: ev.time || null, town })
+        const existing = matcher.match({ title, date: ev.date, time: ev.time || null })
         if (existing) {
           const change = changesFromSource(existing, { ...snapshot, cancelled: isCancelled }, ['time'])
           if (change.cancelled_at && existing.status === 'pending') Object.assign(change, { status: 'rejected', rejected_note: 'Cancelled by the organizer.' })
@@ -362,7 +364,8 @@ Rules:
             const { error } = await supabase.from('events').update(change).eq('id', existing.id)
             if (!error) updated++
           }
-          await linkEventSource(existing.id, sourceId, null, snapshot)
+          const { snapshot: _prev, matchedBy: _by, ...row } = existing
+          matcher.record({ ...row, ...(change as object) } as typeof row, null, snapshot)
           skipped++
           continue
         }
@@ -385,7 +388,7 @@ Rules:
             town,
           }]).select('id').single()
           // Linked, so the next read matches it instead of adding another rejected copy.
-          if (rejected) await linkEventSource(rejected.id, sourceId, null, snapshot)
+          if (rejected) matcher.record(newRow(rejected.id, 'rejected'), null, snapshot)
           skipped++
           continue
         }
@@ -419,11 +422,18 @@ Rules:
         if (!error && inserted) {
           imported++
           results.push({ title, date: ev.date, time: ev.time, categories: tagged.categories, tags: tagged.tags })
-          await linkEventSource(inserted.id, sourceId, null, snapshot)
+          matcher.record(newRow(inserted.id, 'pending'), null, snapshot)
         } else {
           skipped++
         }
+
+        // The just-saved event, for matching the rest of this run.
+        function newRow(id: number, status: string) {
+          return { id, title, date: ev.date, time: ev.time || null, end_time: null, description: ev.description || null,
+            status, cancelled_at: null, ical_uid: null, feed_id: null, status_before_removal: null }
+        }
       }
+      await matcher.flush()
     })
 
     return respond({ success: true, imported, skipped, updated, total: parsed.events.length, results, errors: parsed.errors || [] })

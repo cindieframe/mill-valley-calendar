@@ -11,7 +11,7 @@ import { resolveTown } from './towns'
 import { categorizeEvent } from './categorize'
 import { todayPT } from './dates'
 import { fetchEventDetails, needsDescription } from './eventDetails'
-import { ensureSource, findExistingEvent, linkEventSource, changesFromSource, readCancellation, markSourceChecked, type Snapshot } from './eventMatch'
+import { ensureSource, createMatcher, changesFromSource, readCancellation, markSourceChecked, type Snapshot } from './eventMatch'
 
 
 // Returns the UTC offset in ms for America/Los_Angeles at a given UTC date
@@ -429,6 +429,10 @@ export async function importFeed(params: { feedUrl: string; organization: string
       town, organization, method: isSquarespace ? 'squarespace' : 'ical', urls: [sourceUrl], legacyFeedId: feedId,
     })
     let cancelled = 0
+    // Everything matching needs, loaded once (not per event).
+    const matcher = await createMatcher({
+      sourceId, town, dates: events.map((e: any) => e.dateStr), uids: events.map((e: any) => e.uid),
+    })
 
     for (const ev of events) {
       try {
@@ -442,15 +446,9 @@ export async function importFeed(params: { feedUrl: string; organization: string
 
         // Matching runs BEFORE auto-moderation, so an event rejected earlier isn't
         // inserted again as a new rejected copy on every sync.
-        if (ev.uid) {
-          const { data: rejectedUid } = await supabase
-            .from('rejected_uids').select('id').eq('ical_uid', ev.uid).limit(1)
-          if (rejectedUid && rejectedUid.length > 0) { skipped++; continue }
-        }
+        if (matcher.isRejectedUid(ev.uid)) { skipped++; continue }
 
-        const current = await findExistingEvent({
-          sourceId, externalUid: ev.uid || null, title, date: ev.dateStr, time: ev.timeStr, town,
-        })
+        const current = matcher.match({ externalUid: ev.uid || null, title, date: ev.dateStr, time: ev.timeStr })
 
         if (current) {
           const update: Record<string, unknown> = {}
@@ -510,7 +508,8 @@ export async function importFeed(params: { feedUrl: string; organization: string
             if (updateError) console.error('Update failed for:', title, updateError.message)
             else if (changedFields.length > 0) updated++
           }
-          await linkEventSource(current.id, sourceId, ev.uid, snapshot)
+          const { snapshot: _prev, matchedBy: _by, ...row } = current
+          matcher.record({ ...row, ...(update as object) } as typeof row, ev.uid, snapshot)
           skipped++
           continue
         }
@@ -581,7 +580,11 @@ export async function importFeed(params: { feedUrl: string; organization: string
         if (!error && inserted) {
           imported++
           results.push({ title, date: ev.dateStr, categories, tags })
-          await linkEventSource(inserted.id, sourceId, ev.uid, snapshot)
+          matcher.record({
+            id: inserted.id, title, date: ev.dateStr, time: ev.timeStr || null, end_time: ev.endTimeStr || null,
+            description: ev.description || null, status: 'pending', cancelled_at: null, ical_uid: ev.uid || null,
+            feed_id: feedId, status_before_removal: null,
+          }, ev.uid, snapshot)
         } else {
           console.error('Insert error for:', title, error)
         }
@@ -589,6 +592,8 @@ export async function importFeed(params: { feedUrl: string; organization: string
         console.error('Error processing event:', ev.summary, err)
       }
     }
+
+    await matcher.flush()
 
     const details = feedId != null
       ? await fillMissingDetails(feedId, town, detailsLimit)

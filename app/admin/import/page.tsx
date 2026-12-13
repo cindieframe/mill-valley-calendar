@@ -146,6 +146,8 @@ export default function ImportPage() {
         data.updated ? `${data.updated} updated` : '',
         data.restored ? `${data.restored} restored` : '',
         data.adopted ? `${data.adopted} already listed now linked to this feed` : '',
+        data.cancelled ? `${data.cancelled} marked cancelled by the organizer` : '',
+        data.descriptionsFixed ? `${data.descriptionsFixed} description${data.descriptionsFixed === 1 ? '' : 's'} cleaned up` : '',
         data.hidden ? `${data.hidden} hidden (no longer in the feed)` : '',
         data.descriptionsAdded ? `${data.descriptionsAdded} description${data.descriptionsAdded === 1 ? '' : 's'} added from event pages` : '',
         data.descriptionsNotFound ? `${data.descriptionsNotFound} still without a description` : '',
