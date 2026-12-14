@@ -30,13 +30,16 @@ export default function SiteHeader({ townSlug, townName, active, onPostEvent }: 
     // Local sports is hidden until it's ready. To bring it back, add
     // { key: 'sports', label: 'Local sports', href: '/local-sports' },
   ]
+  // A single section link says nothing the logo doesn't, so links show only
+  // once there are two or more sections. The empty nav still spaces the header.
+  const navLinks = sections.length > 1 ? sections : []
 
   return (
     <header className={s.header}>
       <div className={`${s.wrap} ${s.headerInner}`}>
         <Link href="/" className={s.logo} aria-label="Townstir home">town<em>stir</em></Link>
         <nav className={s.nav} aria-label="Sections">
-          {sections.map(sec => (
+          {navLinks.map(sec => (
             <Link key={sec.key} href={sec.href} className={`${s.navLink} ${active === sec.key ? s.navActive : ''}`}
               aria-current={active === sec.key ? 'page' : undefined}>{sec.label}</Link>
           ))}
@@ -51,7 +54,7 @@ export default function SiteHeader({ townSlug, townName, active, onPostEvent }: 
       </div>
       {menuOpen && (
         <nav className={s.phoneMenu} aria-label="Menu">
-          {sections.map(sec => <Link key={sec.key} href={sec.href}>{sec.label}</Link>)}
+          {navLinks.map(sec => <Link key={sec.key} href={sec.href}>{sec.label}</Link>)}
           <Link href={loginHref}>Organization login</Link>
         </nav>
       )}
