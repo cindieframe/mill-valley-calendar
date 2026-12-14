@@ -286,6 +286,7 @@ Return ONLY valid JSON, no markdown, no explanation. Use this exact shape:
       "date": "YYYY-MM-DD",
       "time": "7:00 PM",
       "location": "Venue name or address, or null",
+      "city": "City or town the event is in, e.g. \"San Rafael\" — from the page, or from where the venue is well known to be (Marin Center is in San Rafael). null if unsure.",
       "description": "1 short sentence, or null",
       "website": "Direct URL to the individual event or ticket page (e.g. SimpleTix, Eventbrite, etc) — NOT the main calendar page. Look for buy ticket links or event detail links. null if not found.",
       "category": "outdoors,arts",
@@ -404,7 +405,7 @@ Rules:
 
         const tagged = finalize(cleanCategories(ev.category), cleanTags(ev.tags), `${title} ${ev.description || ''}`)
         const decision = decideNewEvent({
-          trusted, title, time: ev.time || null, address: ev.location, location: ev.location, town, directory,
+          trusted, title, time: ev.time || null, address: ev.location, location: ev.location, city: ev.city, town, directory,
           possibleDuplicateOf: matcher.likelyDuplicate({ title, date: ev.date, time: ev.time || null }),
         })
 
@@ -413,7 +414,7 @@ Rules:
           date: ev.date,
           time: ev.time || null,
           location: ev.location || organization,
-          address: ev.location || '',
+          address: withCity(ev.location, ev.city),
           organization: organization,
           category: tagged.categories,
           tags: tagged.tags,
@@ -494,4 +495,12 @@ function parseEventsJson(raw: string): { events: any[]; errors: string[]; trunca
   }
   if (!events.length) return null
   return { events, errors: [], truncated: true }
+}
+
+/** "Marin Center" + "San Rafael" → "Marin Center, San Rafael, CA" (skips the city if the venue text already has it). */
+function withCity(location: string | null | undefined, city: string | null | undefined): string {
+  const loc = (location || '').trim()
+  const c = (city || '').trim()
+  if (!c || loc.toLowerCase().includes(c.toLowerCase())) return loc
+  return loc ? `${loc}, ${c}, CA` : `${c}, CA`
 }

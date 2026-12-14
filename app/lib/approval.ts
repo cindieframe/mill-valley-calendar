@@ -72,6 +72,7 @@ export function decideNewEvent(p: {
   time: string | null | undefined
   address?: string | null
   location?: string | null
+  city?: string | null               // town the AI read for the venue, if any
   town: string                       // the source's town
   directory: TownEntry[]
   possibleDuplicateOf?: { id: number; title: string } | null
@@ -79,10 +80,14 @@ export function decideNewEvent(p: {
   const reasons: string[] = []
   let town = p.town
 
-  const addressTown = townFromAddress(p.directory, p.address, p.location)
+  const city = (p.city || '').trim()
+  const addressTown = townFromAddress(p.directory, p.address, p.location, city ? `${city}, CA` : null)
   if (addressTown && addressTown !== p.town) {
     town = addressTown
     reasons.push(`Moved from ${p.town}: address says ${addressTown}`)
+  } else if (!addressTown && city && city.toLowerCase() !== p.town.toLowerCase()) {
+    // A town we don't cover (e.g. San Francisco): keep it here but let a person decide.
+    reasons.push(`Venue is in ${city}`)
   }
   if (looksLikeMeeting(p.title)) reasons.push('Looks like a meeting')
   if (p.possibleDuplicateOf) reasons.push(`Possible duplicate of #${p.possibleDuplicateOf.id} "${p.possibleDuplicateOf.title}"`)
