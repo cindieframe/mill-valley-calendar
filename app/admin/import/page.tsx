@@ -520,21 +520,17 @@ export default function ImportPage() {
                 </h3>
                 {savedSources.map(org => (
                   <div key={org.id} style={{ background: 'white', border: '1.5px solid #e5e7eb', borderRadius: '10px', padding: '14px 16px', marginBottom: '8px' }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                      <div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px' }}>
+                      <div style={{ flex: '1 1 220px', minWidth: 0 }}>
                         <div style={{ fontWeight: 700, fontSize: '14px', color: '#1f2937' }}>{org.name}</div>
-                        <div style={{ fontSize: '11px', color: '#9ca3af', marginTop: '2px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '320px' }}>{org.website_url}</div>
+                        <LastRead at={org.last_extracted_at} />
+                        <div style={{ fontSize: '11px', color: '#9ca3af', marginTop: '2px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{org.website_url}</div>
                         <button onClick={() => editingPagesId === org.id ? setEditingPagesId(null) : openPagesEditor(org)}
                           style={{ background: 'none', border: 'none', padding: 0, marginTop: '2px', fontSize: '11px', color: '#1a3d2b', fontWeight: 600, cursor: 'pointer' }}>
                           {sourcePages(org).length > 1 ? `${sourcePages(org).length} pages` : '1 page'} · {editingPagesId === org.id ? 'close' : 'edit pages'}
                         </button>
-                        {org.last_extracted_at && (
-                          <div style={{ fontSize: '11px', color: '#9ca3af', marginTop: '2px' }}>
-                            Last extracted: {new Date(org.last_extracted_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
-                          </div>
-                        )}
                       </div>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', justifyContent: 'flex-end', marginLeft: 'auto' }}>
                         <button onClick={() => toggleAggregator(org)}
                           style={{ background: 'none', border: 'none', fontSize: '11px', color: org.is_aggregator ? '#854F0B' : '#9ca3af', fontWeight: org.is_aggregator ? 600 : 400, cursor: 'pointer', padding: '0 4px', whiteSpace: 'nowrap' as const }}>
                           {org.is_aggregator ? 'Aggregator ✓' : 'Aggregator'}
@@ -770,6 +766,25 @@ export default function ImportPage() {
 
         </>)}
       </div>
+    </div>
+  )
+}
+
+// How long ago a saved source was last read, colored so stale ones stand out.
+function LastRead({ at }: { at: string | null }) {
+  if (!at) {
+    return <div style={{ display: 'inline-block', marginTop: '4px', fontSize: '12px', fontWeight: 600, color: '#991b1b', background: '#fee2e2', borderRadius: '999px', padding: '2px 10px' }}>Never read</div>
+  }
+  const when = new Date(at)
+  const tz = 'America/Los_Angeles'
+  const dayKey = (d: Date) => d.toLocaleDateString('en-CA', { timeZone: tz })
+  const days = Math.round((new Date(dayKey(new Date())).getTime() - new Date(dayKey(when)).getTime()) / 86400000)
+  const date = when.toLocaleDateString('en-US', { timeZone: tz, month: 'short', day: 'numeric' })
+  const ago = days <= 0 ? 'today' : days === 1 ? 'yesterday' : `${days} days ago`
+  const [color, bg] = days <= 7 ? ['#166534', '#dcfce7'] : days <= 14 ? ['#854d0e', '#fef3c7'] : ['#991b1b', '#fee2e2']
+  return (
+    <div style={{ display: 'inline-block', marginTop: '4px', fontSize: '12px', fontWeight: 600, color, background: bg, borderRadius: '999px', padding: '2px 10px' }}>
+      Last read {date} · {ago}
     </div>
   )
 }
