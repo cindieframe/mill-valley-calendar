@@ -4,6 +4,7 @@ import { requireAdmin, canManageTown, forbiddenTown } from "../../lib/adminAuth"
 import { parseSweetwater } from "@/lib/email-parsers/sweetwater";
 import { ensureSource, createMatcher, markSourceChecked } from "../../lib/eventMatch";
 import { decideNewEvent, isSourceTrusted, loadTownDirectory } from "../../lib/approval";
+import { loadSweetwaterLinks, findSweetwaterLink, SWEETWATER_LIST_URL } from "../../lib/sweetwaterLinks";
 
 const SWEETWATER_TOWN = "Mill Valley";
 
@@ -24,6 +25,9 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ inserted: 0, events: [] });
   }
 
+  // Each show's own page from the venue's list view; the events list if a show isn't found.
+  const links = await loadSweetwaterLinks();
+
   const events = parsed.map((e) => ({
 
     title: e.title,
@@ -38,8 +42,11 @@ export async function POST(req: NextRequest) {
     town: SWEETWATER_TOWN,
    cost: e.ticketStatus === "No Cover" ? "Free" : e.ticketStatus === "Sold Out" ? "Sold Out" : "",
     tags: e.ticketStatus === "No Cover" ? "free,music" : "music",
-    website: "https://sweetwatermusichall.org",
+    website: findSweetwaterLink(links, { title: e.title, date: parseDate(e.date), soldOut: e.ticketStatus === "Sold Out" }) || SWEETWATER_LIST_URL,
   }));
+  // Links that only go to the venue's homepage or list (older imports) get the show's page.
+  const GENERIC = ["", "https://sweetwatermusichall.org", "https://sweetwatermusichall.org/", SWEETWATER_LIST_URL];
+  let linksFixed = 0;
 
   // Same matching as the other importers: this email source's earlier copy (even
   // if the title changed slightly) or another source's identical listing, in Mill Valley.
@@ -53,6 +60,11 @@ export async function POST(req: NextRequest) {
     const snapshot = { title: event.title, date: event.date, time: event.time || null, end_time: null, description: null };
     const existing = matcher.match({ title: event.title, date: event.date, time: event.time });
     if (existing) {
+      if (event.website !== SWEETWATER_LIST_URL) {
+        const { data: fixed } = await supabase.from("events").update({ website: event.website })
+          .eq("id", existing.id).or(`website.is.null,website.in.(${GENERIC.map(g => `"${g}"`).join(",")})`).select("id");
+        if (fixed?.length) linksFixed++;
+      }
       const { snapshot: _prev, matchedBy: _by, ...row } = existing;
       matcher.record(row, null, snapshot);
       skipped++;
@@ -74,7 +86,8 @@ export async function POST(req: NextRequest) {
   await matcher.flush();
   await markSourceChecked(sourceId, { newEvents: inserted });
 
-  return NextResponse.json({ inserted, skipped });
+  const linked = events.filter(e => e.website !== SWEETWATER_LIST_URL).length;
+  return NextResponse.json({ inserted, skipped, linksFixed, linked, total: events.length, siteReached: links.length > 0 });
 }
 
 // Converts "Tuesday, April 28" → "2026-04-28"

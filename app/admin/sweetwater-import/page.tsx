@@ -44,6 +44,13 @@ export default function SweetwaterImportPage() {
           {result.skipped > 0 && (
             <p style={{ color: '#6b7280', fontSize: 13 }}>{result.skipped} skipped (already exist).</p>
           )}
+          {result.total > 0 && (
+            <p style={{ color: '#6b7280', fontSize: 13 }}>
+              {result.siteReached === false
+                ? "Couldn't reach Sweetwater's website, so events link to its events list for now. Import again later to link each show's page."
+                : `${result.linked} of ${result.total} linked to their show page${result.linksFixed ? ` · ${result.linksFixed} earlier events' links fixed` : ''}${result.linked < result.total ? ' · the rest link to the events list' : ''}.`}
+            </p>
+          )}
         </div>
       )}
     </div>
