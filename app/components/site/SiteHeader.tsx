@@ -27,7 +27,8 @@ export default function SiteHeader({ townSlug, townName, active, onPostEvent }: 
   const loginHref = town.name ? `/org/login?town=${encodeURIComponent(town.name)}` : '/org/login'
   const sections: { key: Section; label: string; href: string }[] = [
     { key: 'events', label: 'Events', href: `/${town.slug}` },
-    { key: 'sports', label: 'Local sports', href: '/local-sports' },
+    // Local sports is hidden until it's ready. To bring it back, add
+    // { key: 'sports', label: 'Local sports', href: '/local-sports' },
   ]
 
   return (
