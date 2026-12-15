@@ -1,4 +1,5 @@
 import Anthropic from '@anthropic-ai/sdk'
+import { logAiUsage } from './aiUsage'
 import { fetchSource } from './fetchSource'
 
 // Fills in an imported event's description (and cost) from the event's own web
@@ -140,6 +141,7 @@ ${text}`
       max_tokens: 500,
       messages: [{ role: 'user', content: prompt }],
     })
+    await logAiUsage({ purpose: 'describe', model: DETAILS_MODEL, usage: res.usage })
     const reply = res.content[0]?.type === 'text' ? res.content[0].text : ''
     const json = reply.slice(reply.indexOf('{'), reply.lastIndexOf('}') + 1)
     const parsed = JSON.parse(json)

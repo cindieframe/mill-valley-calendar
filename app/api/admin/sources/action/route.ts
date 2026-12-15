@@ -1,9 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { supabaseAdmin as supabase } from '../../../../lib/supabaseAdmin'
 import { requireAdmin, canManageTown, forbiddenTown } from '../../../../lib/adminAuth'
-import { escapeLike } from '../../../../lib/escapeLike'
-import { cleanUrls } from '../../../../lib/sourcePages'
-import { syncFeed, removeFeed, extractPages, stopAiSource } from '../../../../lib/sourceActions'
+import { syncFeed, removeFeed, extractPages, stopAiSource, findSourceOrg, aiSourcePages } from '../../../../lib/sourceActions'
 import { looksLikeMeeting } from '../../../../lib/approval'
 
 // Admin → Sources: one source's buttons.
@@ -12,7 +10,7 @@ import { looksLikeMeeting } from '../../../../lib/approval'
 //                       unless a check holds them (app/lib/approval.ts).
 //   approve_pending     Approve this source's upcoming pending events that pass the
 //                       checks (for events that arrived before it was trusted).
-//   pause / resume      Paused sources aren't checked automatically.
+//   pause / resume      Paused sources aren't checked automatically (app/lib/autoChecks.ts).
 //   check               Check now: feeds re-import; AI pages are read again.
 //   remove              Feeds: disconnect + delete events only it lists.
 //                       AI pages: stop reading them (org + events stay).
@@ -74,7 +72,7 @@ export async function POST(request: NextRequest) {
       const status = action === 'pause' ? 'paused' : 'active'
       const { error } = await supabase.from('sources').update({ status }).eq('id', id)
       if (error) return NextResponse.json({ error: error.message }, { status: 500 })
-      // The daily feed sync still reads ical_feeds.active (until part 3).
+      // The old Connected feeds tab and /api/sync-feeds still read ical_feeds.active.
       if (isFeed) await supabase.from('ical_feeds').update({ active: status === 'active' }).eq('id', source.legacy_feed_id)
       return NextResponse.json({ ok: true, status })
     }
@@ -87,8 +85,8 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ kind: 'feed', ...result.body }, { status: result.status })
       }
       if (isAi) {
-        const org = await findOrg(source.organization)
-        const pages = cleanUrls(org ? [org.website_url, ...(org.extra_urls || [])] : source.urls)
+        const org = await findSourceOrg(source.organization)
+        const pages = aiSourcePages(org, source.urls)
         if (!pages.length) return NextResponse.json({ error: 'This source has no pages to read.' }, { status: 400 })
         const { pageResults, anySucceeded } = await extractPages({
           organization: source.organization, town: source.town, isAggregator: source.is_aggregator, pages,
@@ -111,7 +109,7 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ ok: true, eventsDeleted: result.eventsDeleted, eventsKept: result.eventsKept })
       }
       if (isAi) {
-        const org = await findOrg(source.organization)
+        const org = await findSourceOrg(source.organization)
         if (org) {
           const { error } = await stopAiSource(org, source.town)
           if (error) return NextResponse.json({ error }, { status: 500 })
@@ -124,14 +122,4 @@ export async function POST(request: NextRequest) {
     }
   }
   return NextResponse.json({ error: `Unknown action "${action}"` }, { status: 400 })
-}
-
-async function findOrg(name: string) {
-  const { data } = await supabase
-    .from('organizations')
-    .select('id, name, website, website_url, extra_urls')
-    .ilike('name', escapeLike(name))
-    .limit(1)
-    .maybeSingle()
-  return data
 }

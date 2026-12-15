@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { todayPT, addDays, dayOfWeek } from '../../lib/dates'
 import Anthropic from '@anthropic-ai/sdk'
+import { logAiUsage } from '../../lib/aiUsage'
 
 const client = new Anthropic()
 
@@ -101,6 +102,7 @@ Rules:
       system: systemPrompt,
       messages: [{ role: 'user', content: query }],
     })
+    await logAiUsage({ purpose: 'search', model: 'claude-haiku-4-5-20251001', usage: response.usage })
 
     const raw = response.content[0].type === 'text' ? response.content[0].text : ''
     const cleaned = raw.replace(/```json\n?/g, '').replace(/```\n?/g, '').trim()

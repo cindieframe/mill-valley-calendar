@@ -2,6 +2,7 @@ import { supabaseAdmin as supabase } from './supabaseAdmin'
 import { importFeed, type ImportFeedResult } from './importFeed'
 import { extractFromPage } from './extractPage'
 import { ensureSource, markSourceChecked } from './eventMatch'
+import { cleanUrls } from './sourcePages'
 
 // The work behind a source's buttons, shared by the old Import tabs
 // (Connected feeds → Sync now / Remove, Saved Sources → Re-extract) and the
@@ -11,7 +12,8 @@ import { ensureSource, markSourceChecked } from './eventMatch'
 type FeedRow = { id: number; organization: string; url: string; town: string }
 
 /** Re-import one connected feed now (Sync now / Check now). */
-export async function syncFeed(feed: FeedRow, town: string): Promise<ImportFeedResult> {
+// detailsLimit: missing descriptions to fill (an admin waiting: 40; automatic checks: 6, 0 at the AI cap).
+export async function syncFeed(feed: FeedRow, town: string, detailsLimit = 40): Promise<ImportFeedResult> {
   // Same organization-name rule as the daily sync: prefer the org's display name.
   const { data: orgs } = await supabase
     .from('organizations')
@@ -20,8 +22,7 @@ export async function syncFeed(feed: FeedRow, town: string): Promise<ImportFeedR
     .limit(1)
   const organization = orgs?.[0]?.name || feed.organization
 
-  // An admin is waiting: fill missing descriptions in one go (the daily sync does 6 per feed).
-  const result = await importFeed({ feedUrl: feed.url, organization, town, detailsLimit: 40 })
+  const result = await importFeed({ feedUrl: feed.url, organization, town, detailsLimit })
   if (result.status === 200) {
     await supabase.from('ical_feeds').update({ last_synced: new Date().toISOString() }).eq('id', feed.id)
   }
@@ -97,6 +98,24 @@ export async function extractPages(p: { organization: string; town: string; isAg
     error: anySucceeded ? null : (pageResults[0]?.body?.error || 'No page could be read'),
   })
   return { pageResults, anySucceeded, sourceId }
+}
+
+export type AiOrg = { id: number; name: string; website: string | null; website_url: string | null; extra_urls: string[] | null }
+
+/** The organization behind an AI source (its pages live in organizations.website_url + extra_urls). */
+export async function findSourceOrg(name: string): Promise<AiOrg | null> {
+  const { data } = await supabase
+    .from('organizations')
+    .select('id, name, website, website_url, extra_urls')
+    .ilike('name', escapeLike(name))
+    .limit(1)
+    .maybeSingle()
+  return data
+}
+
+/** Pages an AI source reads: the organization's Saved Source pages, else the copy on the source row. */
+export function aiSourcePages(org: AiOrg | null, sourceUrls: string[]): string[] {
+  return cleanUrls(org ? [org.website_url, ...(org.extra_urls || [])] : sourceUrls)
 }
 
 /** Stop reading an organization's pages with AI; the organization and its events stay. */

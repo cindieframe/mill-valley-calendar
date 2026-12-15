@@ -4,7 +4,9 @@ import { importFeed } from '../../lib/importFeed'
 import { isCronRequest } from '../../lib/adminAuth'
 import { todayPT } from '../../lib/dates'
 
-// Imports run in this one function; allow the full Hobby-plan limit.
+// Manual fallback only (no longer scheduled): automatic checks run through
+// /api/check-sources every 15 minutes (Supabase scheduler). Imports run in
+// this one function; allow the full Hobby-plan limit.
 export const maxDuration = 300
 
 export async function GET(request: NextRequest) {

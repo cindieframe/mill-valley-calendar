@@ -10,7 +10,9 @@ import { AdminHeader } from '../../components/Header'
 //                  them (meeting-like, address in another town, possible duplicate,
 //                  no time — app/lib/approval.ts)
 //   Check now · Pause · Remove
-// Automatic checks and Add source come in parts 3–4 (project doc "Plan — one Sources page").
+// Sources are checked automatically (app/lib/autoChecks.ts, every 15 minutes, each source
+// once a day); the header shows the last run and this month's AI spending.
+// Add source comes in part 4 (project doc "Plan — one Sources page").
 // The old Import tabs still work and do the same things.
 
 const METHOD_LABEL: Record<string, string> = {
@@ -31,6 +33,7 @@ type SourceRow = {
   trusted: boolean
   is_aggregator: boolean
   check_every_days: number
+  quiet: boolean
   last_checked_at: string | null
   last_error: string | null
   legacy_feed_id: number | null
@@ -50,6 +53,7 @@ export default function SourcesPage() {
   const [myTowns, setMyTowns] = useState<string[]>([])
   const [rows, setRows] = useState<SourceRow[]>([])
   const [totals, setTotals] = useState({ sources: 0, upcoming: 0 })
+  const [checks, setChecks] = useState<Checks | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [busyId, setBusyId] = useState<number | null>(null)
@@ -89,7 +93,7 @@ export default function SourcesPage() {
     setError('')
     const data = await post('/api/admin/sources/list', { town: selectedTown })
     if (data.error) setError(data.error)
-    else { setRows(data.sources || []); setTotals(data.totals) }
+    else { setRows(data.sources || []); setTotals(data.totals); setChecks(data.checks || null) }
     setLoading(false)
   }
 
@@ -145,6 +149,7 @@ export default function SourcesPage() {
         <p style={{ fontSize: '14px', color: '#6b7280', margin: '0 0 6px' }}>
           {totals.sources} sources · {totals.upcoming} upcoming approved events
         </p>
+        {checks && <ChecksLine checks={checks} />}
         <p style={{ fontSize: '12px', color: '#9ca3af', margin: '0 0 20px' }}>
           Trusted sources&apos; new events go straight onto the calendar, unless they look like a meeting, are in another town, might be a duplicate, or have no time — those wait in the Moderation Queue with the reason.
         </p>
@@ -173,7 +178,7 @@ export default function SourcesPage() {
                       {METHOD_LABEL[r.method] || r.method}
                       {' · '}{r.upcoming.approved} upcoming{r.upcoming.pending ? ` (+${r.upcoming.pending} pending)` : ''}
                       {' · '}checked {when(r.last_checked_at)}
-                      {r.check_every_days > 1 && <> · every {r.check_every_days} days</>}
+                      {r.check_every_days > 1 && <> · every {r.check_every_days} days{r.quiet ? ' (no changes in 2 weeks)' : ''}</>}
                     </div>
                     {r.last_error && <div style={{ fontSize: '12px', color: '#dc2626', marginTop: '2px' }}>{r.last_error}</div>}
                     {r.urls.length > 0 && (
@@ -202,6 +207,38 @@ export default function SourcesPage() {
           })}
         </div>
       </div>
+    </div>
+  )
+}
+
+type Checks = {
+  ai: { spent: number; inFlight: number; cap: number } | null
+  lastRunAt: string | null
+  lastRunProblems: string[]
+}
+
+// "Automatic checks: last run 12 min ago · AI this month $1.20 of $10"
+function ChecksLine({ checks }: { checks: Checks }) {
+  const minutes = checks.lastRunAt ? Math.round((Date.now() - new Date(checks.lastRunAt).getTime()) / 60000) : null
+  // Runs every 15 minutes: over an hour without one means the scheduler stopped.
+  const stale = minutes == null || minutes > 60
+  const ago = minutes == null ? 'never run' : minutes < 1 ? 'last run just now' : minutes < 120 ? `last run ${minutes} min ago` : `last run ${when(checks.lastRunAt)}`
+  const ai = checks.ai
+  const used = ai && ai.cap > 0 ? (ai.spent + ai.inFlight) / ai.cap : 0
+  const aiColor = used >= 1 ? '#dc2626' : used >= 0.8 ? '#b45309' : '#6b7280'
+  return (
+    <div style={{ fontSize: '13px', margin: '0 0 6px' }}>
+      <span style={{ color: stale ? '#dc2626' : '#6b7280' }}>Automatic checks: {ago}</span>
+      {ai && (
+        <span style={{ color: aiColor }}>
+          {' · '}AI this month ${ai.spent.toFixed(2)} of ${ai.cap}
+          {ai.inFlight >= 0.01 ? ` (+$${ai.inFlight.toFixed(2)} waiting)` : ''}
+          {used >= 1 ? ' — limit reached, AI page reads paused until the 1st' : used >= 0.8 ? ' — aggregators paused' : ''}
+        </span>
+      )}
+      {checks.lastRunProblems.length > 0 && (
+        <div style={{ fontSize: '12px', color: '#9ca3af', marginTop: '2px' }}>Last run: {checks.lastRunProblems.join(' · ')}</div>
+      )}
     </div>
   )
 }

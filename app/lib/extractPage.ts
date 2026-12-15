@@ -6,6 +6,9 @@ import { importFeed } from './importFeed'
 import { categoryPromptGuide, cleanCategories, cleanTags, finalize } from './categorize'
 import { createMatcher, changesFromSource, readCancellation, type Snapshot } from './eventMatch'
 import { decideNewEvent, isSourceTrusted, loadTownDirectory } from './approval'
+import { readPage, pageSections, selectForExtraction, savePageState, loadPageHashes } from './pageReader'
+import { logAiUsage } from './aiUsage'
+import { todayPT } from './dates'
 
 const anthropic = new Anthropic({
   apiKey: process.env.ANTHROPIC_API_KEY,
@@ -151,127 +154,99 @@ export async function extractFromPage(params: {
       // If the import failed, fall through to AI extraction
     }
 
-    // Step 2 — no feed found, fall back to Claude extraction
-    let pageText = ''
-    let imageContext = ''
-    try {
-      let html = ''
-      // Why the direct fetch failed, for the error message if every method fails.
-      let fetchProblem = ''
-
-      // 1. Direct fetch. Some sites (WordPress security plugins, Cloudflare)
-      //    refuse bot user agents, so retry once as a regular browser.
-      for (const userAgent of [
-        'Mozilla/5.0 (compatible; Townstir/1.0; +https://www.townstir.com)',
-        'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36',
-      ]) {
-        try {
-          const res = await fetch(websiteUrl, {
-            headers: { 'User-Agent': userAgent, Accept: 'text/html,application/xhtml+xml' },
-            signal: AbortSignal.timeout(20000),
-          })
-          if (res.ok) {
-            html = await res.text()
-            break
-          }
-          fetchProblem = `the site answered ${res.status}`
-        } catch (err) {
-          const name = err instanceof Error ? err.name : ''
-          fetchProblem = name === 'TimeoutError' || name === 'AbortError'
-            ? 'the site took too long to respond'
-            : 'the site refused the connection'
-        }
-      }
-
-      const strippedPreview = html
-        .replace(/<script[\s\S]*?<\/script>/gi, '')
-        .replace(/<style[\s\S]*?<\/style>/gi, '')
-        .replace(/<[^>]+>/g, ' ')
-        .replace(/\s+/g, ' ')
-        .trim()
-
-      // 2. Real browser (Browserless) when the direct fetch failed OR returned a
-      //    near-empty page (events loaded by JavaScript). Before, a failed direct
-      //    fetch gave up without trying the browser.
-      const looksEmpty = strippedPreview.length < 200
-
-      if (looksEmpty && process.env.BROWSERLESS_API_KEY) {
-        console.log(`Direct fetch ${fetchProblem || 'returned little content'} — trying Browserless for:`, websiteUrl)
-        try {
-          const contentRes = await fetch(
-            `https://production-sfo.browserless.io/content?token=${process.env.BROWSERLESS_API_KEY}`,
-            {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                url: websiteUrl,
-                waitForTimeout: 6000,
-              }),
-              signal: AbortSignal.timeout(60000),
-            }
-          )
-          if (contentRes.ok) {
-            html = await contentRes.text()
-            console.log('Browserless /content succeeded, html length:', html.length)
-          }
-        } catch (bErr) {
-          console.error('Browserless fallback failed:', bErr)
-        }
-      }
-
-      if (!html || html.length < 100) {
-        return respond({
-          error: `Could not read that page${fetchProblem ? ` (${fetchProblem})` : ''}. Check the address opens in your browser; if it does, the site may be blocking automated readers.`,
-        }, { status: 400 })
-      }
-
-      const imgMatches = [
-        ...html.matchAll(/<img[^>]+src=["']([^"']+)["']/gi),
-        ...html.matchAll(/<img[^>]+data-src=["']([^"']+)["']/gi),
-        ...html.matchAll(/<img[^>]+srcset=["']([^"'\s,]+)/gi),
-        ...html.matchAll(/background-image:\s*url\(["']?(https?:[^"')]+)["']?\)/gi),
-        ...html.matchAll(/data-image=["']([^"']+)["']/gi),
-        ...html.matchAll(/data-bg=["']([^"']+)["']/gi),
-      ]
-
-      const imageUrls = imgMatches
-        .map(m => m[1])
-        .filter(src => src.startsWith('http') && !src.includes('logo') && !src.includes('icon') && !src.includes('avatar') && !src.includes('favicon'))
-        .slice(0, 20)
-
-      imageContext = imageUrls.length ? `\nAVAILABLE IMAGE URLS:\n${imageUrls.join('\n')}` : ''
-      pageText = html
-        .replace(/<script[\s\S]*?<\/script>/gi, '')
-        .replace(/<style[\s\S]*?<\/style>/gi, '')
-        .replace(/<svg[\s\S]*?<\/svg>/gi, '')
-        .replace(/<!--[\s\S]*?-->/g, '')
-        .replace(/<[^>]+>/g, ' ')
-        .replace(/\s+/g, ' ')
-        .trim()
-        .slice(0, 60000)
-    } catch (err) {
-      console.error('Read page failed:', websiteUrl, err)
-      return respond({ error: `Could not read that page. Check the address opens in your browser.` }, { status: 400 })
+    // Step 2 — no feed found: read the page with AI (the whole page; the
+    // automatic checks in app/lib/autoChecks.ts send only what changed).
+    const page = await readPage(websiteUrl)
+    if (!page.ok) return respond({ error: page.problem }, { status: 400 })
+    const sections = pageSections(page.html)
+    const selection = selectForExtraction(sections, null, { force: true })
+    if (!selection.text) {
+      return respond({ error: 'That page has no readable text. Check the address opens in your browser.' }, { status: 400 })
     }
 
-    const today = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Los_Angeles' })
+    const prompt = buildExtractionPrompt({ websiteUrl, organization, isAggregator, town, pageText: selection.text, images: selection.images, partial: false })
 
-    const aggregatorInstructions = isAggregator ? `
+    // Busy pages (theaters, venues) can list 50+ events; at the old 4,000-token
+    // cap the JSON was cut off mid-list and the whole result was thrown away.
+    const aiResponse = await anthropic.messages.create({
+      model: EXTRACT_MODEL,
+      max_tokens: EXTRACT_MAX_TOKENS,
+      messages: [{ role: 'user', content: prompt }],
+    })
+    await logAiUsage({ purpose: 'extract', model: EXTRACT_MODEL, usage: aiResponse.usage, sourceId })
+
+    const rawText = aiResponse.content[0]?.type === 'text' ? aiResponse.content[0].text : ''
+    const parsed = parseEventsJson(rawText)
+    if (!parsed) {
+      console.error('Extract: unparseable AI output', websiteUrl, aiResponse.stop_reason === 'max_tokens' ? '(cut off)' : '', rawText.slice(0, 500))
+      return respond({
+        error: 'Claude could not parse the page into events. Try a more specific events page URL (e.g. /events or /calendar).',
+      }, { status: 422 })
+    }
+    if (aiResponse.stop_reason === 'max_tokens' || parsed.truncated) parsed.errors.push(cutOffNote(parsed.events.length))
+
+    // The next automatic check compares against this read. "Changed" only if
+    // event-like text differs from the last read (keeps the quiet-page timer honest).
+    if (sourceId != null) {
+      const previous = await loadPageHashes(sourceId, websiteUrl)
+      const changed = selectForExtraction(sections, previous).mode !== 'none'
+      await savePageState({ sourceId, url: websiteUrl, hashes: selection.commitHashes, via: page.via, changed })
+    }
+
+    if (!parsed.events.length) {
+      return respond({
+        imported: 0, skipped: 0, total: 0, results: [],
+        errors: parsed.errors || [],
+        message: 'No upcoming events found on that page. Try linking directly to the events or calendar page.',
+      })
+    }
+    const saved = await saveInOrder(() => saveExtractedEvents({ events: parsed.events, websiteUrl, organization, isAggregator, town, sourceId }))
+    return respond({ success: true, ...saved, total: parsed.events.length, errors: parsed.errors || [] })
+
+  } catch (error) {
+    console.error('Extract page error:', websiteUrl, error)
+    return respond({ error: 'Something went wrong reading this page.' }, { status: 500 })
+  }
+}
+
+// ── Shared by Check now (extractFromPage) and the automatic checks (autoChecks.ts) ──
+
+export const EXTRACT_MODEL = 'claude-sonnet-4-6'
+export const EXTRACT_MAX_TOKENS = 12000
+
+// Automatic checks send only the sections that changed since the last read.
+const PARTIAL_NOTE = `NOTE: The page text below is ONLY the parts of the page that changed since it was last read, each with the part just before it for context — not the whole page. Extract the events in it. If an event's date can't be determined from this text, skip it and say so in errors.
+
+`
+
+export function buildExtractionPrompt(p: {
+  websiteUrl: string
+  organization: string
+  isAggregator: boolean
+  town: string
+  pageText: string
+  images: string[]
+  partial: boolean
+}): string {
+  const { websiteUrl, organization, isAggregator, town, pageText, partial } = p
+  const today = todayPT()
+  const imageContext = p.images.length ? `\nAVAILABLE IMAGE URLS:\n${p.images.join('\n')}` : ''
+  const aggregatorInstructions = isAggregator ? `
 IMPORTANT: "${organization}" is an event aggregator, not an event organizer. For each event, try to identify the actual organization hosting the event (e.g. the theater, school, nonprofit, or business running it). Put the real organizer name in the "extracted_organizer" field. If you cannot determine the real organizer, leave "extracted_organizer" as null.
 ` : ''
 
-    const aggregatorField = isAggregator ? `
-      "extracted_organizer": "Name of the actual organizing org, or null if unknown",` : ''
+  const aggregatorField = isAggregator ? `
+    "extracted_organizer": "Name of the actual organizing org, or null if unknown",` : ''
 
-    const prompt = `You are extracting upcoming community events from a website for a local calendar in ${town}, CA.
+  const prompt = `You are extracting upcoming community events from a website for a local calendar in ${town}, CA.
 
 Today's date is ${today}. Extract ONLY upcoming events (today or future). Ignore past events.
 
 WEBSITE URL: ${websiteUrl}
 ORGANIZATION: ${organization}
 ${aggregatorInstructions}
-PAGE TEXT:
-${pageText}${imageContext ?? ''}
+${partial ? PARTIAL_NOTE : ''}PAGE TEXT:
+${pageText}${imageContext}
 
 Extract every event you can find. For each event return a JSON object.
 
@@ -280,23 +255,23 @@ ${categoryPromptGuide()}
 
 Return ONLY valid JSON, no markdown, no explanation. Use this exact shape:
 {
-  "events": [
-    {
-      "title": "Event name",
-      "date": "YYYY-MM-DD",
-      "time": "7:00 PM",
-      "location": "Venue name or address, or null",
-      "city": "City or town the event is in, e.g. \"San Rafael\" — from the page, or from where the venue is well known to be (Marin Center is in San Rafael). null if unsure.",
-      "description": "1 short sentence, or null",
-      "website": "Direct URL to the individual event or ticket page (e.g. SimpleTix, Eventbrite, etc) — NOT the main calendar page. Look for buy ticket links or event detail links. null if not found.",
-      "category": "outdoors,arts",
-      "tags": "free,family",
-      "image_url": "https://... or null",
-      "cost": "e.g. $30 ADV / $35 DOS, or Free, or null if unknown",
-      "cancelled": false,${aggregatorField}
-    }
-  ],
-  "errors": ["reason if any events were skipped or uncertain"]
+"events": [
+  {
+    "title": "Event name",
+    "date": "YYYY-MM-DD",
+    "time": "7:00 PM",
+    "location": "Venue name or address, or null",
+    "city": "City or town the event is in, e.g. \"San Rafael\" — from the page, or from where the venue is well known to be (Marin Center is in San Rafael). null if unsure.",
+    "description": "1 short sentence, or null",
+    "website": "Direct URL to the individual event or ticket page (e.g. SimpleTix, Eventbrite, etc) — NOT the main calendar page. Look for buy ticket links or event detail links. null if not found.",
+    "category": "outdoors,arts",
+    "tags": "free,family",
+    "image_url": "https://... or null",
+    "cost": "e.g. $30 ADV / $35 DOS, or Free, or null if unknown",
+    "cancelled": false,${aggregatorField}
+  }
+],
+"errors": ["reason if any events were skipped or uncertain"]
 }
 
 Rules:
@@ -308,155 +283,142 @@ Rules:
 - For cost: extract the ticket price or admission cost exactly as shown on the page (e.g. "$30 ADV / $35 DOS"). If free, use "Free". If unknown, use null.
 - cancelled: true if the page says this event is cancelled or postponed; keep the title without the word "Cancelled".
 - List each event once, even if the page shows it in more than one place (e.g. a featured box and the full list).`
+  return prompt
+}
 
-    // Busy pages (theaters, venues) can list 50+ events; at the old 4,000-token
-    // cap the JSON was cut off mid-list and the whole result was thrown away.
-    const aiResponse = await anthropic.messages.create({
-      model: 'claude-sonnet-4-6',
-      max_tokens: 12000,
-      messages: [{ role: 'user', content: prompt }],
-    })
+export function cutOffNote(count: number): string {
+  return `This page lists more events than could be read in one pass — imported the first ${count}. Use a more specific page (e.g. a specials or month view) to get the rest.`
+}
 
-    const rawText = aiResponse.content[0].type === 'text' ? aiResponse.content[0].text : ''
-    const cutOff = aiResponse.stop_reason === 'max_tokens'
+export type SaveResult = { imported: number; skipped: number; updated: number; results: any[] }
 
-    const parsed = parseEventsJson(rawText)
-    if (!parsed) {
-      console.error('Extract: unparseable AI output', websiteUrl, cutOff ? '(cut off)' : '', rawText.slice(0, 500))
-      return respond({
-        error: 'Claude could not parse the page into events. Try a more specific events page URL (e.g. /events or /calendar).',
-      }, { status: 422 })
-    }
-    if (cutOff || parsed.truncated) {
-      parsed.errors.push(`This page lists more events than could be read in one pass — imported the first ${parsed.events.length}. Use a more specific page (e.g. a specials or month view) to get the rest.`)
-    }
+/**
+ * Saves the events the AI found on one page: matches events already on Townstir
+ * (same source, even reworded), updates time/cancellation, inserts the rest with
+ * the approval rules. Callers that read several pages of one source in parallel
+ * must run this one page at a time (saveInOrder).
+ */
+export async function saveExtractedEvents(p: {
+  events: any[]
+  websiteUrl: string
+  organization: string
+  isAggregator: boolean
+  town: string
+  sourceId: number | null
+}): Promise<SaveResult> {
+  const { websiteUrl, organization, isAggregator, town, sourceId } = p
+  const parsed = { events: p.events }
+  const today = todayPT()
+  let imported = 0
+  let skipped = 0
+  let updated = 0
+  const results: any[] = []
 
-    if (!parsed.events || parsed.events.length === 0) {
-      return respond({
-        imported: 0, skipped: 0, total: 0, results: [],
-        errors: parsed.errors || [],
-        message: 'No upcoming events found on that page. Try linking directly to the events or calendar page.',
-      })
-    }
+    // Loaded inside the ordered step, so it sees what earlier pages of this source saved.
+    const matcher = await createMatcher({ sourceId, town, dates: parsed.events.map((e: any) => e.date), uids: [] })
+    // AI-read pages start untrusted (always reviewed); the rules still move events
+    // whose address is in another town and note why each one is held.
+    const [trusted, directory] = await Promise.all([isSourceTrusted(sourceId), loadTownDirectory()])
+    for (const ev of parsed.events) {
+      if (!ev.date || !/^\d{4}-\d{2}-\d{2}$/.test(ev.date)) { skipped++; continue }
+      if (ev.date < today) { skipped++; continue }
+      if (!ev.title) { skipped++; continue }
 
-    let imported = 0
-    let skipped = 0
-    let updated = 0
-    const results: any[] = []
+      const cancel = readCancellation(ev.title, ev.description)
+      const title = cancel.title
+      const isCancelled = ev.cancelled === true || cancel.cancelled
+      const snapshot: Snapshot = { title, date: ev.date, time: ev.time || null, end_time: null, description: ev.description || null }
 
-    await saveInOrder(async () => {
-      // Loaded inside the ordered step, so it sees what earlier pages of this source saved.
-      const matcher = await createMatcher({ sourceId, town, dates: parsed.events.map((e: any) => e.date), uids: [] })
-      // AI-read pages start untrusted (always reviewed); the rules still move events
-      // whose address is in another town and note why each one is held.
-      const [trusted, directory] = await Promise.all([isSourceTrusted(sourceId), loadTownDirectory()])
-      for (const ev of parsed.events) {
-        if (!ev.date || !/^\d{4}-\d{2}-\d{2}$/.test(ev.date)) { skipped++; continue }
-        if (ev.date < today) { skipped++; continue }
-        if (!ev.title) { skipped++; continue }
-
-        const cancel = readCancellation(ev.title, ev.description)
-        const title = cancel.title
-        const isCancelled = ev.cancelled === true || cancel.cancelled
-        const snapshot: Snapshot = { title, date: ev.date, time: ev.time || null, end_time: null, description: ev.description || null }
-
-        // Already on Townstir? (this source — even reworded — or another source's identical listing)
-        const existing = matcher.match({ title, date: ev.date, time: ev.time || null })
-        if (existing) {
-          const change = changesFromSource(existing, { ...snapshot, cancelled: isCancelled }, ['time'])
-          if (change.cancelled_at && existing.status === 'pending') Object.assign(change, { status: 'rejected', rejected_note: 'Cancelled by the organizer.' })
-          if (Object.keys(change).length > 0) {
-            const { error } = await supabase.from('events').update(change).eq('id', existing.id)
-            if (!error) updated++
-          }
-          const { snapshot: _prev, matchedBy: _by, ...row } = existing
-          matcher.record({ ...row, ...(change as object) } as typeof row, null, snapshot)
-          skipped++
-          continue
+      // Already on Townstir? (this source — even reworded — or another source's identical listing)
+      const existing = matcher.match({ title, date: ev.date, time: ev.time || null })
+      if (existing) {
+        const change = changesFromSource(existing, { ...snapshot, cancelled: isCancelled }, ['time'])
+        if (change.cancelled_at && existing.status === 'pending') Object.assign(change, { status: 'rejected', rejected_note: 'Cancelled by the organizer.' })
+        if (Object.keys(change).length > 0) {
+          const { error } = await supabase.from('events').update(change).eq('id', existing.id)
+          if (!error) updated++
         }
-        if (isCancelled) { skipped++; continue }
+        const { snapshot: _prev, matchedBy: _by, ...row } = existing
+        matcher.record({ ...row, ...(change as object) } as typeof row, null, snapshot)
+        skipped++
+        continue
+      }
+      if (isCancelled) { skipped++; continue }
 
-        if (shouldAutoReject(title)) {
-          const { data: rejected } = await supabase.from('events').insert([{
-            title,
-            date: ev.date,
-            time: ev.time || null,
-            location: ev.location || organization,
-            address: ev.location || '',
-            organization: organization,
-            category: 'gov',
-            tags: '',
-            description: ev.description || '',
-            website: ev.website || websiteUrl,
-            status: 'rejected',
-            rejected_note: AUTO_REJECT_NOTE,
-            town,
-          }]).select('id').single()
-          // Linked, so the next read matches it instead of adding another rejected copy.
-          if (rejected) matcher.record(newRow(rejected.id, 'rejected'), null, snapshot)
-          skipped++
-          continue
-        }
-
-        let imageUrl = ev.image_url || null
-        if (!imageUrl && ev.website && ev.website.startsWith('http')) {
-          imageUrl = await fetchOgImage(ev.website)
-        }
-
-        const tagged = finalize(cleanCategories(ev.category), cleanTags(ev.tags), `${title} ${ev.description || ''}`)
-        const decision = decideNewEvent({
-          trusted, title, time: ev.time || null, address: ev.location, location: ev.location, city: ev.city, town, directory,
-          possibleDuplicateOf: matcher.likelyDuplicate({ title, date: ev.date, time: ev.time || null }),
-        })
-
-        const { data: inserted, error } = await supabase.from('events').insert([{
+      if (shouldAutoReject(title)) {
+        const { data: rejected } = await supabase.from('events').insert([{
           title,
           date: ev.date,
           time: ev.time || null,
           location: ev.location || organization,
-          address: withCity(ev.location, ev.city),
+          address: ev.location || '',
           organization: organization,
-          category: tagged.categories,
-          tags: tagged.tags,
+          category: 'gov',
+          tags: '',
           description: ev.description || '',
           website: ev.website || websiteUrl,
-          image_url: imageUrl,
-          cost: ev.cost || null,
-          status: decision.status,
-          review_reason: decision.review_reason,
-          is_aggregator: isAggregator,
-          extracted_organizer: isAggregator ? (ev.extracted_organizer || null) : null,
-          town: decision.town,
+          status: 'rejected',
+          rejected_note: AUTO_REJECT_NOTE,
+          town,
         }]).select('id').single()
-
-        if (!error && inserted) {
-          imported++
-          results.push({ title, date: ev.date, time: ev.time, categories: tagged.categories, tags: tagged.tags })
-          matcher.record(newRow(inserted.id, decision.status), null, snapshot)
-        } else {
-          skipped++
-        }
-
-        // The just-saved event, for matching the rest of this run.
-        function newRow(id: number, status: string) {
-          return { id, title, date: ev.date, time: ev.time || null, end_time: null, description: ev.description || null,
-            status, cancelled_at: null, ical_uid: null, feed_id: null, status_before_removal: null }
-        }
+        // Linked, so the next read matches it instead of adding another rejected copy.
+        if (rejected) matcher.record(newRow(rejected.id, 'rejected'), null, snapshot)
+        skipped++
+        continue
       }
-      await matcher.flush()
-    })
 
-    return respond({ success: true, imported, skipped, updated, total: parsed.events.length, results, errors: parsed.errors || [] })
+      let imageUrl = ev.image_url || null
+      if (!imageUrl && ev.website && ev.website.startsWith('http')) {
+        imageUrl = await fetchOgImage(ev.website)
+      }
 
-  } catch (error) {
-    console.error('Extract page error:', websiteUrl, error)
-    return respond({ error: 'Something went wrong reading this page.' }, { status: 500 })
-  }
+      const tagged = finalize(cleanCategories(ev.category), cleanTags(ev.tags), `${title} ${ev.description || ''}`)
+      const decision = decideNewEvent({
+        trusted, title, time: ev.time || null, address: ev.location, location: ev.location, city: ev.city, town, directory,
+        possibleDuplicateOf: matcher.likelyDuplicate({ title, date: ev.date, time: ev.time || null }),
+      })
+
+      const { data: inserted, error } = await supabase.from('events').insert([{
+        title,
+        date: ev.date,
+        time: ev.time || null,
+        location: ev.location || organization,
+        address: withCity(ev.location, ev.city),
+        organization: organization,
+        category: tagged.categories,
+        tags: tagged.tags,
+        description: ev.description || '',
+        website: ev.website || websiteUrl,
+        image_url: imageUrl,
+        cost: ev.cost || null,
+        status: decision.status,
+        review_reason: decision.review_reason,
+        is_aggregator: isAggregator,
+        extracted_organizer: isAggregator ? (ev.extracted_organizer || null) : null,
+        town: decision.town,
+      }]).select('id').single()
+
+      if (!error && inserted) {
+        imported++
+        results.push({ title, date: ev.date, time: ev.time, categories: tagged.categories, tags: tagged.tags })
+        matcher.record(newRow(inserted.id, decision.status), null, snapshot)
+      } else {
+        skipped++
+      }
+
+      // The just-saved event, for matching the rest of this run.
+      function newRow(id: number, status: string) {
+        return { id, title, date: ev.date, time: ev.time || null, end_time: null, description: ev.description || null,
+          status, cancelled_at: null, ical_uid: null, feed_id: null, status_before_removal: null }
+      }
+    }
+    await matcher.flush()
+  return { imported, skipped, updated, results }
 }
 
 // Parses the AI's {"events": [...], "errors": [...]} reply. If the reply was
 // cut off part-way through the list, keeps every event object that finished.
-function parseEventsJson(raw: string): { events: any[]; errors: string[]; truncated: boolean } | null {
+export function parseEventsJson(raw: string): { events: any[]; errors: string[]; truncated: boolean } | null {
   const text = raw.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim()
   const start = text.indexOf('{')
   if (start === -1) return null

@@ -1,4 +1,5 @@
 import Anthropic from '@anthropic-ai/sdk'
+import { logAiUsage } from './aiUsage'
 
 // The ONE list of categories and tags every importer uses.
 // Keys match the Post Event form and the calendar filters. When you add or
@@ -110,6 +111,7 @@ TAGS: key1,key2`
       max_tokens: 60,
       messages: [{ role: 'user', content: prompt }],
     })
+    await logAiUsage({ purpose: 'categorize', model: CATEGORIZE_MODEL, usage: response.usage })
     // The model's reply. Kept separate from `text` (the event's own words),
     // which the live-music rule in finalize() must check.
     const reply = response.content[0].type === 'text' ? response.content[0].text : ''

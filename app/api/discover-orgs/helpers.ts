@@ -1,4 +1,5 @@
 import Anthropic from '@anthropic-ai/sdk'
+import { logAiUsage } from '../../lib/aiUsage'
 import { findSquarespaceEventList } from '../../lib/squarespace'
 
 const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY })
@@ -235,6 +236,7 @@ REASON: one short sentence`
       max_tokens: 80,
       messages: [{ role: 'user', content: prompt }]
     })
+    await logAiUsage({ purpose: 'discover', model: 'claude-haiku-4-5-20251001', usage: response.usage })
 
     const text = response.content[0].type === 'text' ? response.content[0].text : ''
     const likelyMatch = text.match(/LIKELY_EVENTS:\s*(yes|no)/i)
