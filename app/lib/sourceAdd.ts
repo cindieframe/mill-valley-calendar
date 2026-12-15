@@ -87,7 +87,8 @@ export async function addSource(p: {
 }): Promise<AddResult> {
   const organization = p.organization.trim()
   if (!organization) return { ok: false, error: 'Organization name required.' }
-  const { method, url } = p.option
+  const { method } = p.option
+  const url = withoutTracking(p.option.url)
 
   const { data: existing } = await supabase
     .from('sources')
@@ -131,11 +132,28 @@ export async function addSource(p: {
   return { ok: true, sourceId, imported: 0, message: 'Added — the page will be read by the next automatic check (events arrive within a few hours).' }
 }
 
-/** "https://www.Example.org/Events/?x=1" → "example.org/events": the same page however it's written. */
-function samePageKey(url: string): string | null {
+// Tracking parameters copied along with a link ("_gl=…", "utm_source=…") aren't part of the page.
+const TRACKING = /^(_gl|_ga|_gid|utm_.*|fbclid|gclid|mc_cid|mc_eid)$/i
+
+/** The address without tracking parameters. */
+export function withoutTracking(url: string): string {
   try {
     const u = new URL(url)
-    return `${u.hostname.toLowerCase().replace(/^www\./, '')}${u.pathname.toLowerCase().replace(/\/+$/, '')}`
+    for (const k of [...u.searchParams.keys()]) if (TRACKING.test(k)) u.searchParams.delete(k)
+    return u.href
+  } catch { return url }
+}
+
+/**
+ * The same page however it's written: "https://www.Example.org/Events/?b=2&a=1&utm_source=x"
+ * → "example.org/events?a=1&b=2". Real parameters count — a library calendar filtered
+ * to one branch (?locations=MN) is a different page from another branch's.
+ */
+function samePageKey(url: string): string | null {
+  try {
+    const u = new URL(withoutTracking(url))
+    const params = [...u.searchParams.entries()].map(([k, v]) => `${k.toLowerCase()}=${v}`).sort().join('&')
+    return `${u.hostname.toLowerCase().replace(/^www\./, '')}${u.pathname.toLowerCase().replace(/\/+$/, '')}${params ? `?${params}` : ''}`
   } catch { return null }
 }
 
@@ -143,7 +161,7 @@ function samePageKey(url: string): string | null {
 async function sourceReadingPage(url: string): Promise<{ organization: string; town: string } | null> {
   const key = samePageKey(url)
   if (!key) return null
-  const host = key.split('/')[0]
+  const host = key.split(/[/?]/)[0]
   const [{ data: sources }, { data: orgs }] = await Promise.all([
     supabase.from('sources').select('organization, town, urls').limit(2000),
     supabase.from('organizations').select('name, town, website_url, extra_urls').ilike('website_url', `%${escapeLike(host)}%`),
