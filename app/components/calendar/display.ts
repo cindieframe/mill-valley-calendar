@@ -29,6 +29,9 @@ export function tagList(ev: CalEvent): string[] {
   return (ev.tags || '').split(',').map(t => t.trim().toLowerCase()).filter(Boolean)
 }
 export const isFree = (ev: CalEvent) => tagList(ev).includes('free')
+// Made for kids, teens or families with children (the "family" tag — see
+// TAG_GUIDE in app/lib/categorize.ts). All-ages community events don't carry it.
+export const isForKids = (ev: CalEvent) => tagList(ev).includes('family')
 export const hasMusic = (ev: CalEvent) => tagList(ev).includes('music')
 export const needsSignup = (ev: CalEvent) => tagList(ev).includes('reg')
 

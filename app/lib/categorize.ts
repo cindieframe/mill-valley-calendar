@@ -69,11 +69,40 @@ export function looksLikeLiveMusic(text: string): boolean {
   return LIVE_MUSIC_WORDS.test(text) && !NOT_LIVE_MUSIC.test(text)
 }
 
-// Applies the live-music rule, and music → arts.
-export function finalize(categories: string, tags: string, text = ''): { categories: string; tags: string } {
+// Free, deterministic rule for the "family" tag (made for kids, teens or families
+// with children), which the calendar's "Hide kids & teens" switch uses. Clear
+// wording adds it whatever the AI answered; "adults only" / "21+" removes it.
+// Generic words (kids, children, teens) count only in the title, because
+// descriptions of adult events often say "kids free" or "fun for kids and adults".
+const KIDS_ANYWHERE = new RegExp([
+  String.raw`\bstory ?times?\b`, String.raw`\btoddlers?\b`, String.raw`\bpre-?school(ers)?\b`, String.raw`\blapsit\b`,
+  String.raw`\bbaby (rhyme|lap|sign|story|music|time)`, String.raw`\btweens?\b`, String.raw`\blego\b`, String.raw`\bhomework help\b`,
+  String.raw`\bteen (advisory|book|night|program|lounge|volunteer|writ|art|gaming|game|club|cafe|crafts?)`,
+  String.raw`\bfor (kids|children|teens|tweens|families with)\b`,
+  String.raw`\bkids['’]? (camp|class|club|craft|yoga|art|cooking|music|dance|theat|story|program)`,
+  String.raw`\bchildren['’]?s (story|program|theat|class|choir|concert|museum|hour|book)`,
+  String.raw`\byouth (sports|soccer|basketball|baseball|softball|league|orchestra|choir|program|theat|symphony|art)`,
+  String.raw`\bgrades? (k|pre-?k|\d{1,2})\b`,
+].join('|'), 'i')
+const KIDS_IN_TITLE = /\b(kids?|children|child|teens?|youth|family (day|fun|night|program|storytime|concert|workshop|festival|movie))\b/i
+const NOT_KIDS_PHRASE = /\bkids?\s+(free|under|eat|get in|\d)|\bchild ?care (provided|available)\b/gi
+const ADULTS_ONLY = /\badults? only\b|\bfor adults\b|\b(18|21) ?\+|\b(18|21) (and|&) (over|up|older)\b|\bgrown[- ]?ups? only\b/i
+const AGES = /\bages? (\d{1,2}) ?(?:-|–|to) ?(\d{1,2})\b/i
+
+export function looksLikeKids(title: string, text: string): boolean {
+  if (ADULTS_ONLY.test(text)) return false
+  const ages = text.match(AGES)
+  if (ages && Number(ages[2]) <= 17) return true
+  return KIDS_ANYWHERE.test(text) || KIDS_IN_TITLE.test(title.replace(NOT_KIDS_PHRASE, ''))
+}
+
+// Applies the live-music and kids rules, and music → arts.
+export function finalize(categories: string, tags: string, text = '', title = ''): { categories: string; tags: string } {
   const cats = categories.split(',').filter(Boolean)
-  const tagList = tags.split(',').filter(Boolean)
+  let tagList = tags.split(',').filter(Boolean)
   if (text && looksLikeLiveMusic(text) && !tagList.includes('music')) tagList.push('music')
+  if (text && looksLikeKids(title, text) && !tagList.includes('family')) tagList.push('family')
+  if (text && ADULTS_ONLY.test(text)) tagList = tagList.filter(t => t !== 'family')
   if (tagList.includes('music') && !cats.includes('arts')) cats.push('arts')
   return { categories: cats.join(','), tags: tagList.join(',') }
 }
@@ -117,10 +146,10 @@ TAGS: key1,key2`
     const reply = response.content[0].type === 'text' ? response.content[0].text : ''
     const catMatch = reply.match(/CATEGORIES:\s*([^\n]*)/)
     const tagMatch = reply.match(/TAGS:\s*([^\n]*)/)
-    return { ...finalize(cleanCategories(catMatch?.[1]), cleanTags(tagMatch?.[1]), text), ok: true }
+    return { ...finalize(cleanCategories(catMatch?.[1]), cleanTags(tagMatch?.[1]), text, ev.title || ''), ok: true }
   } catch (err) {
     // ok: false lets callers report it instead of failing silently.
     console.error('Categorization failed for:', ev.title, err)
-    return { ...finalize('community', '', text), ok: false }
+    return { ...finalize('community', '', text, ev.title || ''), ok: false }
   }
 }

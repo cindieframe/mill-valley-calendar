@@ -375,7 +375,7 @@ export async function saveExtractedEvents(p: {
       // AI-read events come with categories; WordPress / page-data events don't (small Haiku call).
       const tagged = ev.category == null
         ? await categorizeEvent({ title, description: ev.description || '', organization, location: ev.location || '', town })
-        : finalize(cleanCategories(ev.category), cleanTags(ev.tags), `${title} ${ev.description || ''}`)
+        : finalize(cleanCategories(ev.category), cleanTags(ev.tags), `${title} ${ev.description || ''}`, title)
       const decision = decideNewEvent({
         trusted, title, time: ev.time || null, address: ev.location, location: ev.location, city: ev.city, town, directory,
         possibleDuplicateOf: matcher.likelyDuplicate({ title, date: ev.date, time: ev.time || null }),

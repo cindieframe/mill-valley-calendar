@@ -24,12 +24,12 @@ import PickDates from './PickDates'
 import TownMenu from './TownMenu'
 import TownArt, { hasTownArt } from './TownArt'
 import type { Town } from '../../lib/calendarData'
-import { type CalEvent, dayHeading, daysAhead, hasEnded, hasMusic, isFree, normalizeCat, rangeLabel } from './display'
+import { type CalEvent, dayHeading, daysAhead, hasEnded, hasMusic, isFree, isForKids, normalizeCat, rangeLabel } from './display'
 import s from './calendar.module.css'
 
 export type View = 'all' | 'today' | 'weekend' | 'pick'
 type AiFilters = { cats?: string[]; tags?: string[]; dateFrom?: string | null; dateTo?: string | null; keyword?: string }
-type Saved = { town: string; view: View; from: string | null; to: string | null; what: string[]; free: boolean; search: string; ai: AiFilters | null; back: boolean }
+type Saved = { town: string; view: View; from: string | null; to: string | null; what: string[]; free: boolean; noKids?: boolean; search: string; ai: AiFilters | null; back: boolean }
 
 const PAGE_SIZE = 40
 const STORE_KEY = 'townstir_v2_filters'
@@ -77,6 +77,7 @@ export default function CalendarV2({ townSlug, townName, isCounty, events, towns
   const [to, setTo] = useState<string | null>(null)
   const [what, setWhat] = useState<string[]>([])      // category keys and/or 'music'
   const [free, setFree] = useState(false)
+  const [noKids, setNoKids] = useState(false)       // "Hide kids & teens"
   const [search, setSearch] = useState('')
   const [ai, setAi] = useState<AiFilters | null>(null)
   const [searching, setSearching] = useState(false)
@@ -113,7 +114,7 @@ export default function CalendarV2({ townSlug, townName, isCounty, events, towns
       const saved = load()
       if (saved && saved.back && saved.town === townSlug) {
         setView(saved.view); setFrom(saved.from); setTo(saved.to); setWhat(saved.what)
-        setFree(saved.free); setSearch(saved.search); setAi(saved.ai)
+        setFree(saved.free); setNoKids(!!saved.noKids); setSearch(saved.search); setAi(saved.ai)
       }
     }
     setHasSpeech(!!speechCtor() && !/^((?!chrome|android).)*safari/i.test(navigator.userAgent))
@@ -122,8 +123,8 @@ export default function CalendarV2({ townSlug, townName, isCounty, events, towns
   }, [])
 
   useEffect(() => {
-    if (ready) save({ town: townSlug, view, from, to, what, free, search, ai, back: false })
-  }, [ready, townSlug, view, from, to, what, free, search, ai])
+    if (ready) save({ town: townSlug, view, from, to, what, free, noKids, search, ai, back: false })
+  }, [ready, townSlug, view, from, to, what, free, noKids, search, ai])
 
   // Keep the address in step with the date view (no reload), e.g. Today → /mill-valley/today.
   useEffect(() => {
@@ -133,7 +134,7 @@ export default function CalendarV2({ townSlug, townName, isCounty, events, towns
   }, [ready, townSlug, view])
 
   // New filters: start from the top of the list again.
-  useEffect(() => { setLimit(PAGE_SIZE); setOpenId(null) }, [view, from, to, what, free, ai])
+  useEffect(() => { setLimit(PAGE_SIZE); setOpenId(null) }, [view, from, to, what, free, noKids, ai])
 
 
   // ── Filtering ──
@@ -157,6 +158,7 @@ export default function CalendarV2({ townSlug, townName, isCounty, events, towns
     }
     if (what.length > 0 && !what.some(k => (k === 'music' ? hasMusic(ev) : ev.cats.some(c => normalizeCat(c) === k)))) return false
     if (free && !isFree(ev)) return false
+    if (noKids && isForKids(ev)) return false
     const hay = `${ev.title} ${ev.description || ''} ${ev.location || ''} ${ev.organization || ''}`.toLowerCase()
     if (ai?.keyword) {
       const kw = ai.keyword.toLowerCase()
@@ -166,7 +168,7 @@ export default function CalendarV2({ townSlug, townName, isCounty, events, towns
       return false
     }
     return true
-  }), [upcoming, view, today, sat, sun, from, to, what, free, ai, search])
+  }), [upcoming, view, today, sat, sun, from, to, what, free, noKids, ai, search])
 
   // Show about PAGE_SIZE events, finishing the last day so a day is never cut in half.
   // Today and This weekend show everything, so those pages list every event.
@@ -183,14 +185,14 @@ export default function CalendarV2({ townSlug, townName, isCounty, events, towns
     else days.push({ date: ev.date, events: [ev] })
   }
 
-  const activeFilters = what.length + (free ? 1 : 0)
+  const activeFilters = what.length + (free ? 1 : 0) + (noKids ? 1 : 0)
   const searchActive = !!(ai || search.trim())
   const noResults = ready && filtered.length === 0 && !(view === 'pick' && !from)
 
   useEffect(() => {
     if (noResults) t('no_results', { view, filters: activeFilters, searched: searchActive })
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [noResults, view, what, free, ai, from, to])
+  }, [noResults, view, what, free, noKids, ai, from, to])
 
   // ── Actions ──
   function applyAi(f: AiFilters) {
@@ -199,6 +201,8 @@ export default function CalendarV2({ townSlug, townName, isCounty, events, towns
     if ((f.tags || []).includes('music')) sel.add('music')
     setWhat(Array.from(sel))
     setFree((f.tags || []).includes('free'))
+    // Asking for kids' things ("free things for kids") turns the hide switch off.
+    if (sel.has('family') || (f.tags || []).includes('family')) setNoKids(false)
     if (f.dateFrom) {
       const end = f.dateTo || f.dateFrom
       if (f.dateFrom === today && end === today) setView('today')
@@ -240,12 +244,12 @@ export default function CalendarV2({ townSlug, townName, isCounty, events, towns
 
   function clearSearch() {
     t('search_cleared')
-    setSearch(''); setAi(null); setWhat([]); setFree(false); setView('all'); setFrom(null); setTo(null)
+    setSearch(''); setAi(null); setWhat([]); setFree(false); setNoKids(false); setView('all'); setFrom(null); setTo(null)
   }
 
   function clearFilters() {
     t('filters_cleared')
-    setWhat([]); setFree(false)
+    setWhat([]); setFree(false); setNoKids(false)
   }
 
   function chooseView(v: View) {
@@ -266,6 +270,15 @@ export default function CalendarV2({ townSlug, townName, isCounty, events, towns
     if (key === 'music') t('tag_filter', { tag: 'music', on })
     else t('category_filter', { category: key, on })
     setWhat(prev => (on ? [...prev, key] : prev.filter(k => k !== key)))
+    // Choosing Family while kids' events are hidden would show nothing.
+    if (on && key === 'family') setNoKids(false)
+  }
+
+  function toggleNoKids() {
+    const on = !noKids
+    t('tag_filter', { tag: 'no_kids', on })
+    setNoKids(on)
+    if (on) setWhat(prev => prev.filter(k => k !== 'family'))
   }
 
   function toggleFree() {
@@ -291,7 +304,7 @@ export default function CalendarV2({ townSlug, townName, isCounty, events, towns
     t('event_action', { action, event_id: ev.id })
     if (action === 'open_full_page') {
       t('event_clicked', { event_id: ev.id, position: filtered.indexOf(ev) + 1, days_ahead: daysAhead(ev.date, today), source: 'calendar', view })
-      save({ town: townSlug, view, from, to, what, free, search, ai, back: true })
+      save({ town: townSlug, view, from, to, what, free, noKids, search, ai, back: true })
     }
   }
 
@@ -384,6 +397,7 @@ export default function CalendarV2({ townSlug, townName, isCounty, events, towns
               ))}
               <span className={s.vdivider} aria-hidden="true" />
               <button className={`${pillClass(free)} ${s.freePill}`} aria-pressed={free} onClick={toggleFree}>Free</button>
+              <button className={pillClass(noKids)} aria-pressed={noKids} onClick={toggleNoKids}>Hide kids &amp; teens</button>
             </div>
           </div>
 
@@ -397,6 +411,7 @@ export default function CalendarV2({ townSlug, townName, isCounty, events, towns
                 {whatLabel(k)}<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17" /></svg>
               </button>
             ))}
+            {noKids && <button className={s.chip} onClick={toggleNoKids} aria-label="Show kids and teen events again">No kids &amp; teens<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17" /></svg></button>}
             {free && <button className={s.chip} onClick={toggleFree} aria-label="Remove Free filter">Free<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17" /></svg></button>}
           </div>
 
@@ -475,6 +490,10 @@ export default function CalendarV2({ townSlug, townName, isCounty, events, towns
               <div className={s.smallLabel} style={{ margin: '20px 0 8px' }}>Price</div>
               <div className={s.optGrid}>
                 <button className={optClass(free)} aria-pressed={free} onClick={toggleFree} style={{ color: 'var(--green)' }}>Free</button>
+              </div>
+              <div className={s.smallLabel} style={{ margin: '20px 0 8px' }}>Who it’s for</div>
+              <div className={s.optGrid}>
+                <button className={optClass(noKids)} aria-pressed={noKids} onClick={toggleNoKids}>Hide kids &amp; teens</button>
               </div>
             </div>
             <div className={s.sheetFoot}>
