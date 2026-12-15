@@ -110,7 +110,15 @@ export async function findEventPageUrl(website: string): Promise<string | null> 
     .map(m => m[1])
     .filter(href => {
       if (href.startsWith('#') || href.startsWith('mailto:') || href.startsWith('tel:')) return false
-      if (href.startsWith('http') && !href.includes(new URL(website).host)) return false
+      // Pages only: never an image or file ("holiday-schedule-qr-code.png").
+      if (/\.(png|jpe?g|gif|webp|svg|pdf|docx?|xlsx?|zip|mp[34]|ics)(\?|#|$)/i.test(href)) return false
+      // Same site only — compare hosts, not text ("i0.wp.com/unityinmarin.org/…" is an image server).
+      if (href.startsWith('http')) {
+        try {
+          const strip = (h: string) => h.toLowerCase().replace(/^www\./, '')
+          if (strip(new URL(href).host) !== strip(new URL(website).host)) return false
+        } catch { return false }
+      }
       return true
     })
     .map(href => {

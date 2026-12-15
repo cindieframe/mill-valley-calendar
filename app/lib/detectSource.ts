@@ -123,6 +123,7 @@ function findEventsLink(html: string, pageUrl: string): string | null {
     const path = new URL(href).pathname.toLowerCase()
     const text = m[2].replace(/<[^>]+>/g, ' ').toLowerCase()
     if (SKIP_WORDS.some(w => path.includes(w))) continue
+    if (/\.(png|jpe?g|gif|webp|svg|pdf|docx?|xlsx?|zip|mp[34])$/i.test(path)) continue
     let score = 0
     for (const w of EVENT_WORDS) {
       if (path.includes(w)) score += 2
