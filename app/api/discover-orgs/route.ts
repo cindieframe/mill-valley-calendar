@@ -4,13 +4,13 @@ import { requireAdmin, canManageTown, forbiddenTown } from '../../lib/adminAuth'
 import {
   TRUSTED_TYPES,
   SKIP_ALWAYS_TYPES,
-  getBaseDomain,
   getPlaceDetails,
   findEventPageUrl,
   assessOrg,
 } from './helpers'
 import { loadTowns, matchTown, resolveTown } from '../../lib/towns'
-import { toDomain } from '../../lib/domains'
+import { toDomain, blockableDomain } from '../../lib/domains'
+import { methodLabel } from '../../lib/detectSource'
 
 // Vercel Hobby plan's function duration ceiling — matches what we hit
 // with the old synchronous route. Bounded concurrency below is sized to
@@ -113,11 +113,13 @@ export async function POST(request: NextRequest) {
       { data: orgsWithEvents },
       { data: existingOrgs },
       { data: blockedOrgsData },
+      { data: sourcesData },
     ] = await Promise.all([
       supabase.from('ical_feeds').select('url, organization'),
       supabase.from('events').select('organization').eq('status', 'approved').eq('town', town),
       supabase.from('organizations').select('name, website_url, website, last_extracted_at, place_id'),
       supabase.from('blocked_orgs').select('place_id, domain, name, town'),
+      supabase.from('sources').select('organization, method, urls, town'),
     ])
 
     // Blocks match the town however it was typed ("San Anselmo", "San Anselmo, CA", "san-anselmo").
@@ -129,6 +131,19 @@ export async function POST(request: NextRequest) {
     const blockedPlaceIds = new Set(blockedHere.map((b: any) => b.place_id).filter(Boolean))
     const blockedDomains = new Set(blockedHere.map((b: any) => b.domain).filter(Boolean))
     const blockedNames = new Set(blockedHere.map((b: any) => b.name?.toLowerCase()).filter(Boolean))
+    // Already a source in this town (Sources page): by name, or by website
+    // (ignoring http/https and www; shared ticketing hosts don't count).
+    const sourcesHere = (sourcesData || []).filter((s: any) => (matchTown(allTowns, s.town)?.name ?? s.town) === searchTown)
+    const sourceByName = new Map<string, string>()
+    const sourceByDomain = new Map<string, string>()
+    for (const s of sourcesHere as any[]) {
+      const label = `Already a source: ${methodLabel(s.method)}`
+      sourceByName.set((s.organization || '').toLowerCase(), label)
+      for (const u of s.urls || []) {
+        const d = blockableDomain(u)
+        if (d) sourceByDomain.set(d, label)
+      }
+    }
     const orgsWithEventNames = new Set((orgsWithEvents || []).map((e: any) => e.organization?.toLowerCase()))
     const knownPlaceIds = new Set((existingOrgs || []).map((o: any) => o.place_id).filter(Boolean))
     const feedOrgNames = new Set((existingFeeds || []).map((f: any) => f.organization?.toLowerCase()))
@@ -136,13 +151,13 @@ export async function POST(request: NextRequest) {
       // website_url = an AI source page; website = the org's site (kept when its
       // AI source is stopped, e.g. because it now has a connected feed).
       (existingOrgs || []).flatMap((o: any) => [o.website_url, o.website]).map((u: any) => {
-        try { return u ? getBaseDomain(u) : null } catch { return null }
+        return blockableDomain(u)   // "example.org": http/https and www don't matter
       }).filter(Boolean)
     )
     const extractedOrgWebsites = new Set(
       (existingOrgs || [])
         .filter((o: any) => o.last_extracted_at !== null)
-        .map((o: any) => { try { return getBaseDomain(o.website_url) } catch { return null } })
+        .map((o: any) => blockableDomain(o.website_url))
         .filter(Boolean)
     )
     const extractedOrgNames = new Set(
@@ -214,9 +229,11 @@ export async function POST(request: NextRequest) {
         feedOrgNames.has(searchName) ||
         extractedOrgNames.has(searchName)
 
-      if (knownByPlaceId || knownByName) {
+      const knownSource = sourceByName.get(searchName)
+      if (knownByPlaceId || knownByName || knownSource) {
         alreadyKnownSkipped++
         return {
+          known_as: knownSource || 'Already on Townstir',
           name: place.name,
           website: '',
           extraction_url: '',
@@ -245,14 +262,17 @@ export async function POST(request: NextRequest) {
           return null
         }
 
-        const normalizedWebsite = website ? getBaseDomain(website) : null
-        const knownByWebsite =
+        const siteDomain = blockableDomain(website)
+        const sourceBySite = sourceByName.get(name.toLowerCase()) || (siteDomain ? sourceByDomain.get(siteDomain) : undefined)
+        const normalizedWebsite = siteDomain
+        const knownByWebsite = !!sourceBySite ||
           (normalizedWebsite !== null && existingOrgWebsites.has(normalizedWebsite)) ||
           (normalizedWebsite !== null && extractedOrgWebsites.has(normalizedWebsite))
 
         if (knownByWebsite) {
           alreadyKnownSkipped++
           return {
+            known_as: sourceBySite || 'Already on Townstir',
             name, website, extraction_url: website,
             address: details.formatted_address || place.formatted_address || '',
             phone: details.formatted_phone_number || '',

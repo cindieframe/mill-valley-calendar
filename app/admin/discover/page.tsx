@@ -17,6 +17,7 @@ type OrgResult = {
   place_id: string
   feed_url: string | null
   already_imported: boolean
+  known_as?: string          // e.g. "Already a source: Calendar feed"
   feed_already_connected: boolean
   selected: boolean
   // Find events → Add (shared with Sources → Add source)
@@ -294,7 +295,7 @@ function DiscoverOrgsInner() {
           <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '6px', flexShrink: 0 }}>
             {org.already_imported && (
               <span style={{ fontSize: '10px', padding: '3px 8px', borderRadius: '999px', background: '#f3f4f6', color: '#6b7280' }}>
-                Already in Import
+                {org.known_as || 'Already on Townstir'}
               </span>
             )}
             {org.feed_already_connected && (
@@ -476,7 +477,7 @@ function DiscoverOrgsInner() {
             {alreadyImported.length > 0 && (
               <>
                 <div style={{ fontSize: '11px', fontWeight: 700, color: '#9ca3af', textTransform: 'uppercase', letterSpacing: '0.8px', margin: '24px 0 10px' }}>
-                  Already in Import Events ({alreadyImported.length})
+                  Already on Townstir ({alreadyImported.length})
                 </div>
                 {orgs.map((org, i) =>
                   !org.dismissed && (org.already_imported || org.feed_already_connected)

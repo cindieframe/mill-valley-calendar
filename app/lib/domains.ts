@@ -4,6 +4,9 @@ const SHARED_HOSTS = [
   'facebook.com', 'instagram.com', 'google.com', 'sites.google.com',
   'linktr.ee', 'eventbrite.com', 'meetup.com', 'yelp.com', 'nextdoor.com',
   'patch.com', 'allevents.in', 'wixsite.com', 'squarespace.com',
+  // ticketing / calendar hosts many orgs use for their event pages
+  'tickettailor.com', 'ovationtix.com', 'simpletix.com', 'libcal.com', 'ticketleap.com',
+  'brownpapertickets.com', 'showclix.com', 'ticketmaster.com', 'universe.com', 'google.com',
 ]
 
 // "https://www.Example.org/events?x=1" → "example.org". Null if not a URL.
