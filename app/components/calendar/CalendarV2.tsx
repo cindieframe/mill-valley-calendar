@@ -397,7 +397,6 @@ export default function CalendarV2({ townSlug, townName, isCounty, events, towns
               ))}
               <span className={s.vdivider} aria-hidden="true" />
               <button className={`${pillClass(free)} ${s.freePill}`} aria-pressed={free} onClick={toggleFree}>Free</button>
-              <button className={pillClass(noKids)} aria-pressed={noKids} onClick={toggleNoKids}>Hide kids &amp; teens</button>
             </div>
           </div>
 
@@ -423,6 +422,11 @@ export default function CalendarV2({ townSlug, townName, isCounty, events, towns
             </div>
             {searchActive && <button className={s.linkBtn} onClick={clearSearch}>Clear search</button>}
             {!searchActive && activeFilters > 0 && <button className={s.linkBtn} onClick={clearFilters}>Clear filters</button>}
+            {/* A setting for the list, not a kind of event: lives on the count line
+                (computers). Phones: Filters panel → Who it's for. */}
+            <button role="switch" aria-checked={noKids} className={`${s.kidsSwitch} ${s.desktopOnly}`} onClick={toggleNoKids}>
+              Hide kids &amp; teens<span className={`${s.track} ${noKids ? s.trackOn : ''}`} aria-hidden="true" />
+            </button>
           </div>
         </section>
 

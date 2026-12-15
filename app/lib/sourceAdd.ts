@@ -97,6 +97,17 @@ export async function addSource(p: {
   const same = (existing || []).find(s => s.method === method && (method !== 'ical' || (s.urls || []).includes(url)))
   if (same) return { ok: false, error: `${organization} is already a source (${methodLabel(method)}).` }
 
+  // One page, one source: a page that lists several organizations' events (a county
+  // library calendar, a chamber) added once per organization duplicates every event
+  // and credits each copy to the wrong organization (Marin library, Dec 15).
+  const owner = await sourceReadingPage(url)
+  if (owner && owner.organization.toLowerCase() !== organization.toLowerCase()) {
+    return {
+      ok: false,
+      error: `This page is already read for ${owner.organization} (${owner.town}). If it lists several organizations’ events, keep one source for it and check “Lists other organizations’ events” — each event is then credited to its own organization.`,
+    }
+  }
+
   await saveOrganization({ name: organization, town: p.town, website: p.website || url, placeId: p.placeId, aiPage: method === 'ai_page' ? url : null })
 
   if (method === 'ical' || method === 'squarespace') {
@@ -118,6 +129,32 @@ export async function addSource(p: {
 
   // AI page: the automatic checks read it within the next run or two.
   return { ok: true, sourceId, imported: 0, message: 'Added — the page will be read by the next automatic check (events arrive within a few hours).' }
+}
+
+/** "https://www.Example.org/Events/?x=1" → "example.org/events": the same page however it's written. */
+function samePageKey(url: string): string | null {
+  try {
+    const u = new URL(url)
+    return `${u.hostname.toLowerCase().replace(/^www\./, '')}${u.pathname.toLowerCase().replace(/\/+$/, '')}`
+  } catch { return null }
+}
+
+/** A source (any town) that already reads this page, if any. */
+async function sourceReadingPage(url: string): Promise<{ organization: string; town: string } | null> {
+  const key = samePageKey(url)
+  if (!key) return null
+  const host = key.split('/')[0]
+  const [{ data: sources }, { data: orgs }] = await Promise.all([
+    supabase.from('sources').select('organization, town, urls').limit(2000),
+    supabase.from('organizations').select('name, town, website_url, extra_urls').ilike('website_url', `%${escapeLike(host)}%`),
+  ])
+  for (const s of sources || []) {
+    if ((s.urls || []).some((u: string) => samePageKey(u) === key)) return { organization: s.organization, town: s.town }
+  }
+  for (const o of orgs || []) {
+    if ([o.website_url, ...(o.extra_urls || [])].some((u: string) => u && samePageKey(u) === key)) return { organization: o.name, town: o.town }
+  }
+  return null
 }
 
 /** Creates or updates the organizations row. Only AI pages go in website_url (the Saved Source pages). */
