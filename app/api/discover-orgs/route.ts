@@ -7,7 +7,6 @@ import {
   getBaseDomain,
   getPlaceDetails,
   findEventPageUrl,
-  detectIcalFeed,
   assessOrg,
 } from './helpers'
 import { loadTowns, matchTown, resolveTown } from '../../lib/towns'
@@ -130,7 +129,6 @@ export async function POST(request: NextRequest) {
     const blockedPlaceIds = new Set(blockedHere.map((b: any) => b.place_id).filter(Boolean))
     const blockedDomains = new Set(blockedHere.map((b: any) => b.domain).filter(Boolean))
     const blockedNames = new Set(blockedHere.map((b: any) => b.name?.toLowerCase()).filter(Boolean))
-    const existingFeedUrls = new Set((existingFeeds || []).map((f: any) => f.url))
     const orgsWithEventNames = new Set((orgsWithEvents || []).map((e: any) => e.organization?.toLowerCase()))
     const knownPlaceIds = new Set((existingOrgs || []).map((o: any) => o.place_id).filter(Boolean))
     const feedOrgNames = new Set((existingFeeds || []).map((f: any) => f.organization?.toLowerCase()))
@@ -271,8 +269,10 @@ export async function POST(request: NextRequest) {
         const { likely, reason } = await assessOrg(name, types, website, eventPageUrl)
         if (!likely) return null
 
-        const feedUrl = await withTimeout(detectIcalFeed(website), PER_ORG_TIMEOUT_MS, null)
-        const feedAlreadyConnected = feedUrl ? existingFeedUrls.has(feedUrl) : false
+        // How to read the org (feed, WordPress, Squarespace, page data, AI) is found per
+        // org with "Find events" (api/admin/sources/detect), so discovery stays fast.
+        const feedUrl = null
+        const feedAlreadyConnected = false
 
         return {
           name, website, extraction_url: eventPageUrl || website,

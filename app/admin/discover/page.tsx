@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import { AdminHeader } from '../../components/Header'
 import { useSearchParams } from 'next/navigation'
 import { authFetch } from '../../lib/authFetch'
+import { FinderResult, findEvents, addOption, type FinderState, type DetectOption } from '../../components/admin/SourceFinder'
 
 type OrgResult = {
   name: string
@@ -18,8 +19,8 @@ type OrgResult = {
   already_imported: boolean
   feed_already_connected: boolean
   selected: boolean
-  status: 'idle' | 'connecting' | 'extracting' | 'done' | 'error'
-  statusMessage: string
+  // Find events → Add (shared with Sources → Add source)
+  finder: FinderState
   dismissed: boolean
   confirmingDismiss: boolean
 }
@@ -113,8 +114,7 @@ function DiscoverOrgsInner() {
       setOrgs((data.orgs || []).map((o: any) => ({
         ...o,
         selected: !o.already_imported && !o.feed_already_connected,
-        status: 'idle' as const,
-        statusMessage: '',
+        finder: { step: 'idle' } as FinderState,
         dismissed: false,
         confirmingDismiss: false,
       })))
@@ -177,78 +177,43 @@ function DiscoverOrgsInner() {
     if (data) setBlockedOrgs(data)
   }
 
-  function setOrgStatus(index: number, status: OrgResult['status'], message: string) {
-    setOrgs(prev => prev.map((o, i) => i === index ? { ...o, status, statusMessage: message } : o))
+  function setFinder(index: number, finder: FinderState) {
+    setOrgs(prev => prev.map((o, i) => i === index ? { ...o, finder } : o))
   }
 
-  async function connectFeed(index: number) {
+  // Looks for the best way to read the org's events — shown, not added (Cindie: show first).
+  async function find(index: number) {
     const org = orgs[index]
-    if (!org.feed_url) return
-    setOrgStatus(index, 'connecting', '')
-    try {
-      const res = await authFetch('/api/import-ical', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ feedUrl: org.feed_url, organization: org.name, town })
-      })
-      const data = await res.json()
-      if (data.error) {
-        setOrgStatus(index, 'error', data.error)
-      } else {
-        await authFetch('/api/save-org', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ name: org.name, website_url: org.website, place_id: org.place_id, town })
-        })
-        setOrgStatus(index, 'done', `Connected — ${data.imported} events imported, ${data.skipped} skipped`)
-      }
-    } catch {
-      setOrgStatus(index, 'error', 'Connection failed. Try again.')
-    }
+    const url = org.extraction_url || org.website
+    if (!url) { setFinder(index, { step: 'error', message: 'No website listed for this place.' }); return }
+    setFinder(index, { step: 'finding' })
+    setFinder(index, await findEvents(url))
   }
 
-  async function extractWithAI(index: number) {
+  async function add(index: number, option: DetectOption) {
     const org = orgs[index]
-    const urlToUse = org.extraction_url || org.website
-    if (!urlToUse) return
-    setOrgStatus(index, 'extracting', '')
-    try {
-      const res = await authFetch('/api/extract-events', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ websiteUrl: urlToUse, organization: org.name, town })
-      })
-      const data = await res.json()
-      if (data.error) {
-        setOrgStatus(index, 'error', data.error)
-      } else if (data.imported === 0 && data.skipped === 0) {
-        setOrgStatus(index, 'error', data.message || 'No upcoming events found on that page.')
-      } else {
-        await authFetch('/api/save-org', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ name: org.name, website_url: urlToUse, place_id: org.place_id, town })
-        })
-        const feedNote = data.feedDetected ? ' (iCal feed found and used)' : ''
-        setOrgStatus(index, 'done', `${data.imported} events imported, ${data.skipped} skipped${feedNote} — saved to Import Events`)
-      }
-    } catch {
-      setOrgStatus(index, 'error', 'Extraction failed. Try again.')
-    }
+    const detected = org.finder.step === 'found' || org.finder.step === 'error' ? org.finder.detected : undefined
+    if (!detected) return
+    setFinder(index, { step: 'adding', detected })
+    const r = await addOption({ town, organization: org.name, option, website: org.website, placeId: org.place_id })
+    setFinder(index, r.ok ? { step: 'added', message: r.message } : { step: 'error', message: r.message, detected })
   }
 
-  async function connectAllFeeds() {
-    const feedOrgs = visible.filter(o => o.feed_url && !o.feed_already_connected && o.selected)
-    for (let i = 0; i < orgs.length; i++) {
-      if (feedOrgs.find(f => f.name === orgs[i].name)) {
-        await connectFeed(i)
+  // Find events for every selected org, two at a time.
+  async function findAllSelected() {
+    const targets = orgs.map((o, i) => ({ o, i })).filter(({ o }) => o.selected && !o.dismissed && !o.already_imported && o.finder.step === 'idle')
+    let next = 0
+    async function worker() {
+      while (next < targets.length) {
+        const { i } = targets[next++]
+        await find(i)
       }
     }
+    await Promise.all([worker(), worker()])
   }
 
   const visible = orgs.filter(o => !o.dismissed)
-  const withFeed = visible.filter(o => o.feed_url && !o.feed_already_connected && !o.already_imported)
-  const withoutFeed = visible.filter(o => !o.feed_url && !o.already_imported)
+  const newOrgs = visible.filter(o => !o.already_imported && !o.feed_already_connected)
   const alreadyImported = visible.filter(o => o.already_imported || o.feed_already_connected)
 
   const btn: React.CSSProperties = {
@@ -257,9 +222,9 @@ function DiscoverOrgsInner() {
   }
 
   function OrgCard({ org, index }: { org: OrgResult; index: number }) {
-    const isWorking = org.status === 'connecting' || org.status === 'extracting'
-    const isDone = org.status === 'done'
-    const isError = org.status === 'error'
+    const isWorking = org.finder.step === 'finding' || org.finder.step === 'adding'
+    const isDone = org.finder.step === 'added'
+    const isError = org.finder.step === 'error'
 
     return (
       <div style={{
@@ -303,21 +268,8 @@ function DiscoverOrgsInner() {
                 {org.reason}
               </div>
             )}
-            {org.feed_url && !org.feed_already_connected && (
-              <div style={{ fontSize: '11px', color: '#6b7280', marginTop: '3px', fontFamily: 'monospace', wordBreak: 'break-all' }}>
-                {org.feed_url}
-              </div>
-            )}
 
-            {(isDone || isError) && (
-              <div style={{
-                marginTop: '8px', fontSize: '12px', padding: '6px 10px', borderRadius: '6px',
-                background: isDone ? '#f0fdf4' : '#fef2f2',
-                color: isDone ? '#16803c' : '#dc2626',
-              }}>
-                {isDone ? '✓ ' : '⚠ '}{org.statusMessage}
-              </div>
-            )}
+            <FinderResult state={org.finder} onAdd={option => add(index, option)} />
 
             {org.confirmingDismiss && (
               <div style={{ marginTop: '8px', display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
@@ -350,29 +302,14 @@ function DiscoverOrgsInner() {
                 Feed connected
               </span>
             )}
-            {!org.already_imported && !org.feed_already_connected && org.feed_url && (
-              <span style={{ fontSize: '10px', padding: '3px 8px', borderRadius: '999px', background: '#eff6ff', color: '#1d4ed8' }}>
-                iCal feed found
-              </span>
+            {!org.already_imported && !org.feed_already_connected && !isDone && (org.finder.step === 'idle' || (org.finder.step === 'error' && !org.finder.detected)) && (
+              <button onClick={() => find(index)}
+                style={{ ...btn, background: '#1a3d2b', color: 'white' }}>
+                Find events
+              </button>
             )}
-            {!org.already_imported && !org.feed_already_connected && !org.feed_url && (
-              <span style={{ fontSize: '10px', padding: '3px 8px', borderRadius: '999px', background: '#fef9c3', color: '#854d0e' }}>
-                No feed found
-              </span>
-            )}
-
-            {!org.already_imported && !org.feed_already_connected && !isDone && (
-              org.feed_url ? (
-                <button onClick={() => connectFeed(index)} disabled={isWorking}
-                  style={{ ...btn, background: isWorking ? '#9ca3af' : '#1a3d2b', color: 'white' }}>
-                  {org.status === 'connecting' ? 'Connecting…' : 'Connect Feed'}
-                </button>
-              ) : (
-                <button onClick={() => extractWithAI(index)} disabled={isWorking}
-                  style={{ ...btn, background: 'white', color: '#C9952A', border: '1.5px solid #C9952A' }}>
-                  {org.status === 'extracting' ? 'Extracting…' : 'Extract with AI'}
-                </button>
-              )
+            {org.finder.step === 'finding' && (
+              <span style={{ fontSize: '11px', color: '#6b7280' }}>Looking…</span>
             )}
 
             {!org.confirmingDismiss && !isWorking && (
@@ -501,58 +438,35 @@ function DiscoverOrgsInner() {
               out of {totalFound} places searched in {town}
               {blockedSkipped > 0 && ` · ${blockedSkipped} blocked skipped`}
               {alreadyKnownSkipped > 0 && ` · ${alreadyKnownSkipped} already known`}
-              {withFeed.length > 0 && ` · iCal feed found for ${withFeed.length}`}
-              {withoutFeed.length > 0 && ` · AI extraction available for ${withoutFeed.length}`}
             </div>
 
-            {withFeed.length > 0 && (
+            {newOrgs.length > 0 && (
               <>
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '10px' }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '10px', gap: '12px', flexWrap: 'wrap' }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                    <div onClick={() => toggleSelectAll(withFeed)}
+                    <div onClick={() => toggleSelectAll(newOrgs)}
                       style={{
                         width: '14px', height: '14px', borderRadius: '3px', cursor: 'pointer',
                         display: 'flex', alignItems: 'center', justifyContent: 'center',
-                        background: withFeed.every(o => o.selected) ? '#1a3d2b' : 'white',
-                        border: `1.5px solid ${withFeed.every(o => o.selected) ? '#1a3d2b' : '#d1d5db'}`,
+                        background: newOrgs.every(o => o.selected) ? '#1a3d2b' : 'white',
+                        border: `1.5px solid ${newOrgs.every(o => o.selected) ? '#1a3d2b' : '#d1d5db'}`,
                       }}>
-                      {withFeed.every(o => o.selected) && <span style={{ color: 'white', fontSize: '9px' }}>✓</span>}
+                      {newOrgs.every(o => o.selected) && <span style={{ color: 'white', fontSize: '9px' }}>✓</span>}
                     </div>
                     <span style={{ fontSize: '11px', fontWeight: 700, color: '#374151', textTransform: 'uppercase', letterSpacing: '0.8px' }}>
-                      iCal feed found ({withFeed.length})
+                      New orgs ({newOrgs.length})
                     </span>
                   </div>
-                  <button onClick={connectAllFeeds}
+                  <button onClick={findAllSelected}
                     style={{ ...btn, background: '#1a3d2b', color: 'white', padding: '6px 14px', fontSize: '12px' }}>
-                    Connect all selected feeds
+                    Find events for selected
                   </button>
                 </div>
-                {orgs.map((org, i) =>
-                  !org.dismissed && org.feed_url && !org.feed_already_connected && !org.already_imported
-                    ? <OrgCard key={org.place_id} org={org} index={i} />
-                    : null
-                )}
-              </>
-            )}
-
-            {withoutFeed.length > 0 && (
-              <>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', margin: `${withFeed.length > 0 ? '24px' : '0'} 0 10px` }}>
-                  <div onClick={() => toggleSelectAll(withoutFeed)}
-                    style={{
-                      width: '14px', height: '14px', borderRadius: '3px', cursor: 'pointer',
-                      display: 'flex', alignItems: 'center', justifyContent: 'center',
-                      background: withoutFeed.every(o => o.selected) ? '#1a3d2b' : 'white',
-                      border: `1.5px solid ${withoutFeed.every(o => o.selected) ? '#1a3d2b' : '#d1d5db'}`,
-                    }}>
-                    {withoutFeed.every(o => o.selected) && <span style={{ color: 'white', fontSize: '9px' }}>✓</span>}
-                  </div>
-                  <span style={{ fontSize: '11px', fontWeight: 700, color: '#374151', textTransform: 'uppercase', letterSpacing: '0.8px' }}>
-                    No feed — extract with AI ({withoutFeed.length})
-                  </span>
+                <div style={{ fontSize: '12px', color: '#9ca3af', marginBottom: '10px' }}>
+                  Find events shows the best way to read each org — free (calendar feed, WordPress, Squarespace, event data) or AI. Nothing is added until you click Add; added orgs appear on the Sources page and are checked automatically.
                 </div>
                 {orgs.map((org, i) =>
-                  !org.dismissed && !org.feed_url && !org.already_imported
+                  !org.dismissed && !org.already_imported && !org.feed_already_connected
                     ? <OrgCard key={org.place_id} org={org} index={i} />
                     : null
                 )}

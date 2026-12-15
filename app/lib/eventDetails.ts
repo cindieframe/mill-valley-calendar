@@ -77,7 +77,7 @@ function focusOn(text: string, title: string): string {
 }
 
 /** schema.org Event objects from JSON-LD blocks (handles arrays and @graph). */
-function jsonLdEvents(html: string): any[] {
+export function jsonLdEvents(html: string): any[] {
   const out: any[] = []
   const blocks = html.match(/<script[^>]+application\/ld\+json[^>]*>([\s\S]*?)<\/script>/gi) || []
   const visit = (node: any) => {

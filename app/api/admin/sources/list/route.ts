@@ -18,7 +18,7 @@ export async function POST(request: NextRequest) {
 
   const { data: sources, error } = await supabaseAdmin
     .from('sources')
-    .select('id, organization, method, urls, status, trusted, is_aggregator, check_every_days, last_checked_at, last_new_event_at, last_error, legacy_feed_id')
+    .select('id, organization, method, urls, status, trusted, is_aggregator, check_every_days, last_checked_at, last_new_event_at, last_error, note, legacy_feed_id')
     .eq('town', town.name)
     .order('organization')
   if (error) {

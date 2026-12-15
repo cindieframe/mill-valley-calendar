@@ -3,7 +3,7 @@ import { supabaseAdmin as supabase } from './supabaseAdmin'
 import { shouldAutoReject, AUTO_REJECT_NOTE } from './moderation'
 import { findSquarespaceEventList } from './squarespace'
 import { importFeed } from './importFeed'
-import { categoryPromptGuide, cleanCategories, cleanTags, finalize } from './categorize'
+import { categoryPromptGuide, cleanCategories, cleanTags, finalize, categorizeEvent } from './categorize'
 import { createMatcher, changesFromSource, readCancellation, type Snapshot } from './eventMatch'
 import { decideNewEvent, isSourceTrusted, loadTownDirectory } from './approval'
 import { readPage, pageSections, selectForExtraction, savePageState, loadPageHashes } from './pageReader'
@@ -372,7 +372,10 @@ export async function saveExtractedEvents(p: {
         imageUrl = await fetchOgImage(ev.website)
       }
 
-      const tagged = finalize(cleanCategories(ev.category), cleanTags(ev.tags), `${title} ${ev.description || ''}`)
+      // AI-read events come with categories; WordPress / page-data events don't (small Haiku call).
+      const tagged = ev.category == null
+        ? await categorizeEvent({ title, description: ev.description || '', organization, location: ev.location || '', town })
+        : finalize(cleanCategories(ev.category), cleanTags(ev.tags), `${title} ${ev.description || ''}`)
       const decision = decideNewEvent({
         trusted, title, time: ev.time || null, address: ev.location, location: ev.location, city: ev.city, town, directory,
         possibleDuplicateOf: matcher.likelyDuplicate({ title, date: ev.date, time: ev.time || null }),

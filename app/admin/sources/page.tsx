@@ -3,6 +3,7 @@ import { useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import { supabase } from '../../supabase'
 import { AdminHeader } from '../../components/Header'
+import { AddSourcePanel } from '../../components/admin/SourceFinder'
 
 // Admin → Sources: one list of every event source for a town. Used occasionally
 // (day-to-day approving stays in the Moderation Queue), with its buttons:
@@ -12,13 +13,15 @@ import { AdminHeader } from '../../components/Header'
 //   Check now · Pause · Remove
 // Sources are checked automatically (app/lib/autoChecks.ts, every 15 minutes, each source
 // once a day); the header shows the last run and this month's AI spending.
-// Add source comes in part 4 (project doc "Plan — one Sources page").
+// Add source: find the best way to read an org (feed, WordPress, Squarespace,
+// page data, or AI), shown before anything is added (components/admin/SourceFinder).
 // The old Import tabs still work and do the same things.
 
 const METHOD_LABEL: Record<string, string> = {
   ical: 'Calendar feed',
   tribe: 'WordPress events',
   squarespace: 'Squarespace',
+  jsonld: 'Event data on the page',
   ai_page: 'Reads page (AI)',
   email: 'Email',
   manual_annual: 'Added by hand once a year',
@@ -36,6 +39,7 @@ type SourceRow = {
   quiet: boolean
   last_checked_at: string | null
   last_error: string | null
+  note: string | null
   legacy_feed_id: number | null
   upcoming: { approved: number; pending: number }
 }
@@ -58,6 +62,7 @@ export default function SourcesPage() {
   const [error, setError] = useState('')
   const [busyId, setBusyId] = useState<number | null>(null)
   const [notice, setNotice] = useState('')
+  const [adding, setAdding] = useState(false)
 
   useEffect(() => { checkSession() }, [])
   useEffect(() => { load() }, [selectedTown])
@@ -150,6 +155,13 @@ export default function SourcesPage() {
           {totals.sources} sources · {totals.upcoming} upcoming approved events
         </p>
         {checks && <ChecksLine checks={checks} />}
+        {!adding && (
+          <button onClick={() => setAdding(true)}
+            style={{ ...btn, background: '#1a3d2b', color: 'white', border: 'none', padding: '7px 16px', fontSize: '13px', margin: '6px 0 14px' }}>
+            + Add source
+          </button>
+        )}
+        {adding && <AddSourcePanel town={selectedTown} onAdded={load} onClose={() => setAdding(false)} />}
         <p style={{ fontSize: '12px', color: '#9ca3af', margin: '0 0 20px' }}>
           Trusted sources&apos; new events go straight onto the calendar, unless they look like a meeting, are in another town, might be a duplicate, or have no time — those wait in the Moderation Queue with the reason.
         </p>
@@ -181,6 +193,7 @@ export default function SourcesPage() {
                       {r.check_every_days > 1 && <> · every {r.check_every_days} days{r.quiet ? ' (no changes in 2 weeks)' : ''}</>}
                     </div>
                     {r.last_error && <div style={{ fontSize: '12px', color: '#dc2626', marginTop: '2px' }}>{r.last_error}</div>}
+                    {r.note && !r.last_error && <div style={{ fontSize: '12px', color: '#166534', marginTop: '2px' }}>{r.note}</div>}
                     {r.urls.length > 0 && (
                       <div style={{ fontSize: '11px', color: '#9ca3af', marginTop: '2px', wordBreak: 'break-all' }}>
                         {r.urls[0]}{r.urls.length > 1 ? ` (+${r.urls.length - 1} more page${r.urls.length > 2 ? 's' : ''})` : ''}

@@ -3,6 +3,7 @@ import { supabaseAdmin as supabase } from '../../../../lib/supabaseAdmin'
 import { requireAdmin, canManageTown, forbiddenTown } from '../../../../lib/adminAuth'
 import { syncFeed, removeFeed, extractPages, stopAiSource, findSourceOrg, aiSourcePages } from '../../../../lib/sourceActions'
 import { looksLikeMeeting } from '../../../../lib/approval'
+import { importStructured, removeStructuredSource } from '../../../../lib/sourceAdd'
 
 // Admin → Sources: one source's buttons.
 // Body: { id, action }
@@ -33,6 +34,7 @@ export async function POST(request: NextRequest) {
 
   const isFeed = source.legacy_feed_id != null
   const isAi = source.method === 'ai_page'
+  const isStructured = source.method === 'tribe' || source.method === 'jsonld'   // read without AI
 
   switch (action) {
     case 'trust':
@@ -99,6 +101,11 @@ export async function POST(request: NextRequest) {
           { status: anySucceeded ? 200 : 502 },
         )
       }
+      if (isStructured) {
+        const r = await importStructured(source)
+        if (r.error) return NextResponse.json({ error: r.error }, { status: 502 })
+        return NextResponse.json({ kind: 'structured', imported: r.imported, updated: r.updated })
+      }
       return NextResponse.json({ error: 'Sweetwater updates arrive by email — paste the email under Import.' }, { status: 400 })
     }
 
@@ -117,6 +124,11 @@ export async function POST(request: NextRequest) {
           await supabase.from('sources').delete().eq('id', id)
         }
         return NextResponse.json({ ok: true, eventsDeleted: 0, eventsKept: 0 })
+      }
+      if (isStructured) {
+        const result = await removeStructuredSource(source.id)
+        if (result.error) return NextResponse.json({ error: result.error }, { status: 500 })
+        return NextResponse.json({ ok: true, eventsDeleted: result.eventsDeleted, eventsKept: result.eventsKept })
       }
       return NextResponse.json({ error: 'The Sweetwater email import can’t be removed here.' }, { status: 400 })
     }

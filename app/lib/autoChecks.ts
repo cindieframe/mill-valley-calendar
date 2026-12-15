@@ -6,6 +6,7 @@ import { syncFeed, findSourceOrg, aiSourcePages } from './sourceActions'
 import { readPage, pageSections, selectForExtraction, loadPageHashes, savePageState } from './pageReader'
 import { buildExtractionPrompt, parseEventsJson, saveExtractedEvents, cutOffNote, EXTRACT_MODEL, EXTRACT_MAX_TOKENS } from './extractPage'
 import { aiBudget, estimateCostUsd, logAiUsage, type AiBudget } from './aiUsage'
+import { importStructured, redetectAiSource, type RedetectOutcome } from './sourceAdd'
 
 // Automatic source checks (part 3 of project doc "Plan — one Sources page").
 //
@@ -19,14 +20,19 @@ import { aiBudget, estimateCostUsd, logAiUsage, type AiBudget } from './aiUsage'
 //        AI pages: downloaded and split into sections; unchanged → done, free;
 //        changed → only the changed, event-like sections go into one Batch API
 //        request (half price), saved by a later run;
-//   4. stops AI page reads at the monthly cap (app_settings.ai_monthly_cap_usd):
+//        WordPress events / event data on the page: read directly, no AI;
+//   4. once a month per AI source, looks for a free way to read it and switches
+//      automatically when one lists the same events (sourceAdd.ts redetectAiSource);
+//   5. stops AI page reads at the monthly cap (app_settings.ai_monthly_cap_usd):
 //      aggregators pause at 80%, everything at 100%; feeds keep syncing.
 // Server-only; the route checks CRON_SECRET.
 
 const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY, maxRetries: 2 })
 
 const CLAIM_SIZE = 2                    // sources claimed at a time
-const STOP_CLAIMING_MS = 90_000         // leave this much time for the last source + batch submit
+const STOP_CLAIMING_MS = 150_000        // leave time for the last source, re-checks and the batch submit
+const STOP_REDETECT_MS = 100_000
+const REDETECT_EVERY_DAYS = 30
 const DETAILS_PER_FEED = 6              // missing descriptions filled per feed per check
 
 export type RunSummary = {
@@ -39,6 +45,7 @@ export type RunSummary = {
   spentThisMonth: number | null
   cap: number | null
   stoppedEarly: boolean
+  redetected: RedetectOutcome[]
 }
 
 type ClaimedSource = {
@@ -73,6 +80,7 @@ export async function runChecks(deadline: number): Promise<RunSummary> {
     spentThisMonth: null,
     cap: null,
     stoppedEarly: false,
+    redetected: [],
   }
 
   // 1. Finished batches first, so their cost counts before new requests are sent.
@@ -99,6 +107,10 @@ export async function runChecks(deadline: number): Promise<RunSummary> {
       try {
         if (source.method === 'ai_page') {
           await checkAiSource(source, left, pending, summary)
+        } else if (source.method === 'tribe' || source.method === 'jsonld') {
+          const r = await importStructured(source)
+          if (r.error) summary.checked.problems.push(`${source.organization}: ${r.error}`)
+          summary.checked.feeds++
         } else {
           await checkFeed(source, aiMode === 'none' ? 0 : DETAILS_PER_FEED)
           summary.checked.feeds++
@@ -111,6 +123,9 @@ export async function runChecks(deadline: number): Promise<RunSummary> {
     }
   }
   summary.stoppedEarly = Date.now() >= deadline - STOP_CLAIMING_MS
+
+  // Monthly: can an AI-read source be read for free now?
+  summary.redetected = await redetectDue(deadline - STOP_REDETECT_MS)
 
   // 4. One batch for every changed page found this run.
   if (pending.length) summary.batch = await submitBatch(pending, summary)
@@ -279,6 +294,46 @@ async function submitBatch(pending: PendingRequest[], summary: RunSummary): Prom
     }
     return null
   }
+}
+
+// ── Monthly free-option re-check ─────────────────────────────────────────────
+
+async function redetectDue(stopAt: number): Promise<RedetectOutcome[]> {
+  const out: RedetectOutcome[] = []
+  const { data: towns } = await supabase.from('towns').select('name').eq('active', true)
+  const active = (towns || []).map(t => t.name)
+  if (!active.length) return out
+  const before = new Date(Date.now() - REDETECT_EVERY_DAYS * 86400_000).toISOString()
+  while (Date.now() < stopAt) {
+    const { data: due, error } = await supabase
+      .from('sources')
+      .select('id, town, organization, urls, is_aggregator')
+      .eq('method', 'ai_page')
+      .in('status', ['active', 'seasonal'])
+      .in('town', active)
+      .or(`last_detected_at.is.null,last_detected_at.lt."${before}"`)
+      .order('id')
+      .limit(1)
+    if (error || !due?.length) break
+    const s = due[0]
+    try {
+      const org = await findSourceOrg(s.organization)
+      out.push(await withTimeout(
+        redetectAiSource({ id: s.id, town: s.town, organization: s.organization, is_aggregator: s.is_aggregator, pages: aiSourcePages(org, s.urls) }),
+        45_000,
+        { organization: s.organization },
+      ))
+    } catch (err) {
+      console.error('Re-detect failed:', s.organization, err)
+    }
+    // Marked even if it failed, so one broken site can't block the others.
+    await supabase.from('sources').update({ last_detected_at: new Date().toISOString() }).eq('id', s.id)
+  }
+  return out
+}
+
+function withTimeout<T>(p: Promise<T>, ms: number, fallback: T): Promise<T> {
+  return Promise.race([p, new Promise<T>(resolve => setTimeout(() => resolve(fallback), ms))])
 }
 
 // ── Collecting batch results ─────────────────────────────────────────────────

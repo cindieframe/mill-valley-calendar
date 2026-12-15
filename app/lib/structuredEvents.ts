@@ -1,0 +1,209 @@
+import { fetchSource } from './fetchSource'
+import { jsonLdEvents } from './eventDetails'
+import { todayPT } from './dates'
+
+// Events published as data, read without AI:
+//   tribe  — WordPress "The Events Calendar" REST API (/wp-json/tribe/events/v1/events).
+//            Reliable even with 0 events; includes venue, cost and image.
+//   jsonld — schema.org Event data inside the page (<script type="application/ld+json">),
+//            which many ticketing and venue sites publish for search engines.
+// Both return events in the same shape the AI reader produces, so they are saved by
+// saveExtractedEvents (extractPage.ts) with the same matching and approval rules.
+// Server-only.
+
+export type StructuredEvent = {
+  title: string
+  date: string            // YYYY-MM-DD, Pacific
+  time: string | null     // "7:30 PM" | "All day" | null
+  location: string | null
+  city: string | null
+  description: string | null
+  website: string | null
+  image_url: string | null
+  cost: string | null
+  cancelled: boolean
+}
+
+const MAX_TRIBE_PAGES = 6       // 50 per page → up to 300 upcoming events
+const DESCRIPTION_CHARS = 600
+
+// ── Shared helpers ───────────────────────────────────────────────────────────
+
+function decode(s: string): string {
+  return s
+    .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n)))
+    .replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCodePoint(parseInt(h, 16)))
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&amp;/gi, '&')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#0?39;|&apos;|&rsquo;|&lsquo;/gi, "'")
+    .replace(/&ldquo;|&rdquo;/gi, '"')
+    .replace(/&ndash;/gi, '–')
+    .replace(/&mdash;/gi, '—')
+    .replace(/&hellip;/gi, '…')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+}
+
+/** HTML → plain text, paragraphs kept as line breaks, cut at a sentence near the limit. */
+function plainText(html: unknown): string | null {
+  if (typeof html !== 'string' || !html.trim()) return null
+  const text = decode(html
+    .replace(/<\s*br\s*\/?>/gi, '\n')
+    .replace(/<\/(p|div|li|h[1-6])>/gi, '\n')
+    .replace(/<[^>]+>/g, ' '))
+    .split('\n').map(l => l.replace(/\s+/g, ' ').trim()).filter(Boolean).join('\n')
+  if (!text) return null
+  if (text.length <= DESCRIPTION_CHARS) return text
+  const cut = text.slice(0, DESCRIPTION_CHARS)
+  const end = Math.max(cut.lastIndexOf('. '), cut.lastIndexOf('.\n'))
+  return (end > 200 ? cut.slice(0, end + 1) : cut.trimEnd() + '…')
+}
+
+function clockPT(d: Date): string {
+  return d.toLocaleTimeString('en-US', { timeZone: 'America/Los_Angeles', hour: 'numeric', minute: '2-digit', hour12: true })
+}
+
+function datePT(d: Date): string {
+  return d.toLocaleDateString('en-CA', { timeZone: 'America/Los_Angeles' })
+}
+
+function clock(hh: number, mm: number): string {
+  const h12 = hh % 12 === 0 ? 12 : hh % 12
+  return `${h12}:${String(mm).padStart(2, '0')} ${hh < 12 ? 'AM' : 'PM'}`
+}
+
+/**
+ * schema.org dates: "2026-12-20" (all day), "2026-12-20T19:30" (local),
+ * "2026-12-20T19:30:00-08:00" / "...Z" (with a zone → converted to Pacific).
+ */
+function readIsoDate(value: unknown): { date: string; time: string | null } | null {
+  if (typeof value !== 'string') return null
+  const v = value.trim()
+  const m = v.match(/^(\d{4}-\d{2}-\d{2})(?:[T ](\d{2}):(\d{2})(?::\d{2}(?:\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?)?$/)
+  if (!m) return null
+  const [, day, hh, mm, zone] = m
+  if (!hh) return { date: day, time: 'All day' }
+  if (zone) {
+    const d = new Date(v.replace(' ', 'T'))
+    if (isNaN(d.getTime())) return null
+    return { date: datePT(d), time: clockPT(d) }
+  }
+  return { date: day, time: clock(Number(hh), Number(mm)) }
+}
+
+function costFromOffers(offers: unknown): string | null {
+  const list = Array.isArray(offers) ? offers : offers ? [offers] : []
+  for (const o of list as Record<string, unknown>[]) {
+    const price = o?.price ?? o?.lowPrice
+    if (price === 0 || price === '0' || price === '0.00') return 'Free'
+    if (price != null && String(price).trim()) return `$${String(price).replace(/^\$/, '')}`
+  }
+  return null
+}
+
+function imageOf(image: unknown): string | null {
+  if (typeof image === 'string') return image
+  if (Array.isArray(image)) return imageOf(image[0])
+  if (image && typeof image === 'object' && typeof (image as { url?: unknown }).url === 'string') return (image as { url: string }).url
+  return null
+}
+
+// ── WordPress The Events Calendar ────────────────────────────────────────────
+
+/** The REST address for a site, e.g. https://friendsofmttam.org/wp-json/tribe/events/v1/events */
+export function tribeApiUrl(anyPageOnSite: string): string | null {
+  try { return `${new URL(anyPageOnSite).origin}/wp-json/tribe/events/v1/events` } catch { return null }
+}
+
+export type TribeRead = { ok: true; events: StructuredEvent[]; total: number } | { ok: false; problem: string }
+
+/** Upcoming events from a Tribe REST endpoint. ok with 0 events = a working, empty calendar. */
+export async function readTribe(apiUrl: string, maxPages = MAX_TRIBE_PAGES): Promise<TribeRead> {
+  const events: StructuredEvent[] = []
+  let next: string | null = `${apiUrl}?per_page=50&start_date=${todayPT()}`
+  let total = 0
+  for (let page = 0; next && page < maxPages; page++) {
+    const res = await fetchSource(next, 15000)
+    if (!res.ok) return page === 0 ? { ok: false, problem: res.problem } : { ok: true, events, total }
+    let data: { events?: unknown[]; total?: number; next_rest_url?: string }
+    try { data = JSON.parse(res.text) } catch { return page === 0 ? { ok: false, problem: 'not a WordPress events calendar' } : { ok: true, events, total } }
+    if (!Array.isArray(data.events)) return page === 0 ? { ok: false, problem: 'not a WordPress events calendar' } : { ok: true, events, total }
+    total = Number(data.total) || 0
+    for (const raw of data.events as Record<string, any>[]) {
+      const ev = tribeEvent(raw)
+      if (ev) events.push(ev)
+    }
+    next = typeof data.next_rest_url === 'string' ? data.next_rest_url : null
+  }
+  return { ok: true, events, total: Math.max(total, events.length) }
+}
+
+function tribeEvent(raw: Record<string, any>): StructuredEvent | null {
+  const title = decode(String(raw.title || '')).replace(/<[^>]+>/g, '').trim()
+  if (!title) return null
+  let date: string | null = null
+  let time: string | null = null
+  if (raw.all_day) {
+    date = String(raw.start_date || '').slice(0, 10)
+    time = 'All day'
+  } else if (typeof raw.utc_start_date === 'string') {
+    const d = new Date(raw.utc_start_date.replace(' ', 'T') + 'Z')
+    if (!isNaN(d.getTime())) { date = datePT(d); time = clockPT(d) }
+  }
+  if (!date && typeof raw.start_date === 'string') {
+    const local = readIsoDate(raw.start_date)
+    if (local) { date = local.date; time = local.time }
+  }
+  if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return null
+  const venue = raw.venue && !Array.isArray(raw.venue) ? raw.venue : null
+  const cost = typeof raw.cost === 'string' && raw.cost.trim() ? decode(raw.cost.trim()) : null
+  return {
+    title,
+    date,
+    time,
+    location: venue ? [decode(venue.venue || ''), venue.address].filter(Boolean).join(', ') || null : null,
+    city: venue?.city || null,
+    description: plainText(raw.description) || plainText(raw.excerpt),
+    website: typeof raw.url === 'string' ? raw.url : null,
+    image_url: raw.image && typeof raw.image === 'object' ? (raw.image.url || null) : null,
+    cost: cost && /^(0|\$0(\.00)?|free)$/i.test(cost) ? 'Free' : cost,
+    cancelled: /cancel/i.test(String(raw.status || '')),
+  }
+}
+
+// ── schema.org Event data on a page ──────────────────────────────────────────
+
+export function readJsonLd(html: string, pageUrl: string): StructuredEvent[] {
+  const today = todayPT()
+  const out: StructuredEvent[] = []
+  const seen = new Set<string>()
+  for (const raw of jsonLdEvents(html)) {
+    const title = decode(String(raw.name || '')).replace(/<[^>]+>/g, '').trim()
+    const when = readIsoDate(raw.startDate)
+    if (!title || !when || when.date < today) continue
+    const key = `${title.toLowerCase()}|${when.date}|${when.time}`
+    if (seen.has(key)) continue
+    seen.add(key)
+    const place = Array.isArray(raw.location) ? raw.location[0] : raw.location
+    const address = place?.address
+    const city = typeof address === 'object' ? address?.addressLocality || null : null
+    const street = typeof address === 'string' ? address : address?.streetAddress
+    const status = String(raw.eventStatus || '')
+    let website: string | null = typeof raw.url === 'string' ? raw.url : null
+    try { if (website) website = new URL(website, pageUrl).href } catch { website = null }
+    out.push({
+      title,
+      date: when.date,
+      time: when.time,
+      location: [place?.name, street].filter(Boolean).map(String).join(', ') || null,
+      city,
+      description: plainText(raw.description),
+      website,
+      image_url: imageOf(raw.image),
+      cost: costFromOffers(raw.offers),
+      cancelled: /Cancelled|Postponed/i.test(status),
+    })
+  }
+  return out
+}
