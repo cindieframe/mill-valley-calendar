@@ -1,9 +1,8 @@
 -- Sources, part 3 (Dec 14, 2026): automatic daily checks.
 -- See project doc "Plan — one Sources page" and app/lib/autoChecks.ts.
 --
--- BEFORE RUNNING: replace PASTE_CRON_SECRET_HERE (step 5) with the value of
--- CRON_SECRET from Vercel → Settings → Environment Variables.
--- Run in Supabase → SQL Editor. Safe to re-run.
+-- Run in Supabase → SQL Editor as is — no changes needed. Safe to re-run.
+-- Then save the secret with one short query (see the end of this file).
 begin;
 
 -- 1. Change detection: the section fingerprints seen at the last successful read.
@@ -115,25 +114,11 @@ grant execute on function public.source_check_days(bigint, text, int) to service
 grant execute on function public.claim_due_sources(int, text) to service_role;
 grant execute on function public.ai_budget() to service_role;
 
--- 5. The scheduler. The secret is kept in Supabase Vault, not in the job text.
+-- 5. The scheduler. It reads the secret from Supabase Vault (name townstir_cron_secret)
+--    each time it runs, so the secret can be saved before or after this.
 create extension if not exists pg_cron;
 create extension if not exists pg_net;
 
-do $$
-declare
-  secret_value text := 'PASTE_CRON_SECRET_HERE';
-  existing uuid;
-begin
-  if secret_value = 'PASTE_CRON_SECRET_HERE' or length(secret_value) < 16 then
-    raise exception 'Paste the CRON_SECRET value from Vercel into step 5 before running.';
-  end if;
-  select id into existing from vault.secrets where name = 'townstir_cron_secret';
-  if existing is null then
-    perform vault.create_secret(secret_value, 'townstir_cron_secret', 'Bearer token for /api/check-sources');
-  else
-    perform vault.update_secret(existing, secret_value);
-  end if;
-end $$;
 
 -- Every 15 minutes. Re-running this replaces the job (same name).
 select cron.schedule(
@@ -154,6 +139,11 @@ select cron.schedule(
 
 commit;
 
+-- THEN, as a separate query, save the secret (CRON_SECRET from Vercel) in Vault:
+--   select vault.create_secret('YOUR-SECRET', 'townstir_cron_secret');
+-- (If it says the name already exists:
+--   select vault.update_secret((select id from vault.secrets where name = 'townstir_cron_secret'), 'YOUR-SECRET');)
+--
 -- Checks (run after; give it 15 minutes):
 --   select jobname, schedule, active from cron.job;
 --   select status, return_message, start_time from cron.job_run_details order by start_time desc limit 5;
