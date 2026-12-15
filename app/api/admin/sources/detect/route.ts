@@ -10,10 +10,13 @@ export const maxDuration = 60
 export async function POST(request: NextRequest) {
   const auth = await requireAdmin(request)
   if (auth.response) return auth.response
-  const { url } = await request.json().catch(() => ({}))
+  const { url, organization, town } = await request.json().catch(() => ({}))
   if (typeof url !== 'string' || !url.trim()) return NextResponse.json({ error: 'url required' }, { status: 400 })
   const withScheme = /^https?:\/\//i.test(url.trim()) ? url.trim() : `https://${url.trim()}`
-  const result = await detectSource(withScheme)
+  const result = await detectSource(withScheme, {
+    orgName: typeof organization === 'string' ? organization : undefined,
+    town: typeof town === 'string' ? town : undefined,
+  })
   if (!result.ok) return NextResponse.json({ error: result.problem }, { status: 422 })
   return NextResponse.json(result)
 }

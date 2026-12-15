@@ -214,9 +214,15 @@ export async function redetectAiSource(source: { id: number; town: string; organ
   // Aggregators list other orgs' events; a feed found on them isn't the same thing.
   if (source.is_aggregator || !source.pages.length) return { organization: source.organization }
 
-  const found = await detectSource(source.pages[0])
+  const found = await detectSource(source.pages[0], { orgName: source.organization, town: source.town })
   if (!found.ok || found.best.method === 'ai_page') return { organization: source.organization }
   const option = found.best
+  // A town's calendar has many categories; switch only to one named for this org.
+  if (option.label.startsWith('City calendar feed') && !option.matchesOrg) {
+    const kept = `Found the town’s calendar feeds, but none is clearly ${source.organization}’s — still reading the page. Add the right one from Sources → Add source.`
+    await supabase.from('sources').update({ note: kept }).eq('id', source.id)
+    return { organization: source.organization, kept }
+  }
 
   const { count } = await supabase
     .from('event_sources')

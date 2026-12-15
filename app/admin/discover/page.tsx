@@ -188,7 +188,7 @@ function DiscoverOrgsInner() {
     const url = org.extraction_url || org.website
     if (!url) { setFinder(index, { step: 'error', message: 'No website listed for this place.' }); return }
     setFinder(index, { step: 'finding' })
-    setFinder(index, await findEvents(url))
+    setFinder(index, await findEvents(url, org.name, town))
   }
 
   async function add(index: number, option: DetectOption) {

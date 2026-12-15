@@ -27,9 +27,9 @@ export type FinderState =
 
 const FREE: Record<string, boolean> = { ical: true, tribe: true, squarespace: true, jsonld: true, ai_page: false }
 
-export async function findEvents(url: string): Promise<FinderState> {
+export async function findEvents(url: string, organization?: string, town?: string): Promise<FinderState> {
   try {
-    const res = await authFetch('/api/admin/sources/detect', { method: 'POST', body: JSON.stringify({ url }) })
+    const res = await authFetch('/api/admin/sources/detect', { method: 'POST', body: JSON.stringify({ url, organization, town }) })
     const data = await res.json().catch(() => ({ error: `Request failed (${res.status})` }))
     if (!res.ok || data.error) return { step: 'error', message: data.error || `Request failed (${res.status})` }
     return { step: 'found', detected: data }
@@ -127,7 +127,7 @@ export function AddSourcePanel({ town, onAdded, onClose }: { town: string; onAdd
   async function find() {
     if (!url.trim()) return
     setState({ step: 'finding' })
-    setState(await findEvents(url.trim()))
+    setState(await findEvents(url.trim(), organization.trim() || undefined, town))
   }
 
   async function add(option: DetectOption) {

@@ -21,6 +21,7 @@ export type DetectOption = {
   upcoming: number | null         // null for AI (unknown until read)
   sample: { title: string; date: string }[]
   note?: string
+  matchesOrg?: boolean            // city calendar category whose name fits the org ("Library Calendar" ↔ "San Anselmo Library")
 }
 
 export type DetectResult =
@@ -41,7 +42,8 @@ const EVENT_WORDS = ['event', 'calendar', 'whats-on', 'what-s-on', 'whatson', 's
 const SKIP_WORDS = ['private', 'rental', 'wedding', 'catering', 'past', 'archive', 'login', 'cart', 'donate']
 const MEETING_WORDS = /meeting|commission|council|board|committee|agenda|hearing/i
 
-export async function detectSource(inputUrl: string): Promise<DetectResult> {
+/** opts.orgName / opts.town: pick the city calendar category that belongs to this org. */
+export async function detectSource(inputUrl: string, opts: { orgName?: string; town?: string } = {}): Promise<DetectResult> {
   let url: URL
   try { url = new URL(inputUrl.trim()) } catch { return { ok: false, problem: 'That isn’t a web address.' } }
   if (!/^https?:$/.test(url.protocol)) return { ok: false, problem: 'That isn’t a web address.' }
@@ -70,7 +72,7 @@ export async function detectSource(inputUrl: string): Promise<DetectResult> {
 
   const [icalFound, civic, tribe, squarespace] = await Promise.all([
     findIcalFeeds(url, htmls),
-    findCivicPlusFeeds(url, htmls, notes),
+    findCivicPlusFeeds(url, htmls, notes, opts),
     findTribe(url.href),
     findSquarespace(eventsPage, eventsHtml),
   ])
@@ -90,8 +92,10 @@ export async function detectSource(inputUrl: string): Promise<DetectResult> {
     note: datesSeen ? `The page mentions about ${datesSeen} dates.` : 'No dates found on the page — it may load events with JavaScript.',
   }
 
+  // A city calendar category named for this org beats a bigger one that isn't
+  // (San Anselmo Library → "Library Calendar", not the town's busiest calendar).
   const withEvents = usable.filter(o => (o.upcoming || 0) > 0)
-    .sort((a, b) => (b.upcoming! - a.upcoming!) || PRIORITY.indexOf(a.method) - PRIORITY.indexOf(b.method))
+    .sort((a, b) => Number(!!b.matchesOrg) - Number(!!a.matchesOrg) || (b.upcoming! - a.upcoming!) || PRIORITY.indexOf(a.method) - PRIORITY.indexOf(b.method))
   let best: DetectOption
   if (withEvents.length) {
     best = withEvents[0]
@@ -195,7 +199,13 @@ async function findIcalFeeds(url: URL, htmls: string[]): Promise<DetectOption[]>
  * feed per calendar category at …/iCalendar.aspx?catID=N&feed=calendar, listed on /iCalendar.aspx.
  * Meeting calendars are left out (commission meetings were removed Dec 11).
  */
-async function findCivicPlusFeeds(url: URL, htmls: string[], notes: string[]): Promise<DetectOption[]> {
+const GENERIC = new Set(['the', 'and', 'of', 'for', 'town', 'city', 'county', 'marin', 'calendar', 'events', 'event', 'community', 'public', 'main'])
+function nameWords(name: string, town = ''): Set<string> {
+  const skip = new Set([...GENERIC, ...town.toLowerCase().split(/\W+/)])
+  return new Set(name.toLowerCase().split(/[^a-z0-9]+/).filter(w => w.length >= 3 && !skip.has(w)))
+}
+
+async function findCivicPlusFeeds(url: URL, htmls: string[], notes: string[], opts: { orgName?: string; town?: string }): Promise<DetectOption[]> {
   if (!htmls.some(h => /civicplus|civicengage|\/Calendar\.aspx|iCalendar\.aspx/i.test(h))) return []
   const list = await fetchSource(`${url.origin}/iCalendar.aspx`, 10000)
   if (!list.ok) return []
@@ -215,9 +225,12 @@ async function findCivicPlusFeeds(url: URL, htmls: string[], notes: string[]): P
     .filter(([, name]) => !isMeetings(name))
     .sort((a, b) => Number(likely.test(b[1])) - Number(likely.test(a[1])))
     .slice(0, 12)
-  const results = await Promise.all(feeds.map(async ([feed, name]) => {
+  const results = await Promise.all(feeds.map(async ([feed, name]): Promise<DetectOption | null> => {
     const option = await tryFeed(feed)
-    return option ? { ...option, label: `City calendar feed — ${name}` } : null
+    if (!option) return null
+    const orgWords = opts.orgName ? nameWords(opts.orgName, opts.town) : new Set<string>()
+    const matchesOrg = [...nameWords(name, opts.town)].some(w => orgWords.has(w))
+    return { ...option, label: `City calendar feed — ${name}`, matchesOrg }
   }))
   return results.filter((o): o is DetectOption => !!o && (o.upcoming || 0) > 0)
 }
