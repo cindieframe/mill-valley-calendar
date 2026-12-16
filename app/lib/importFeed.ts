@@ -566,7 +566,7 @@ export async function importFeed(params: { feedUrl: string; organization: string
 
         // Aggregators: credit the real host; the feed's org is kept as listed_by.
         const host = isAggregator
-          ? await resolveHost({ title, description: ev.description, ...place, organizer: ev.organizer, listedBy: displayName, sourceId })
+          ? await resolveHost({ title, description: ev.description, ...place, organizer: ev.organizer, listedBy: displayName, sourceId, town })
           : null
         const organization = host || displayName
 

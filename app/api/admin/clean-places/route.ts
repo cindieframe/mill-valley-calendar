@@ -26,6 +26,7 @@ const PARALLEL = 5
 type Row = {
   id: number; title: string; description: string | null; location: string | null; address: string | null
   organization: string | null; listed_by: string | null; is_aggregator: boolean | null; extracted_organizer: string | null
+  town: string | null
 }
 type Change = {
   id: number; title: string
@@ -43,7 +44,7 @@ export async function POST(request: NextRequest) {
 
   const { data: rows, error } = await supabaseAdmin
     .from('events')
-    .select('id, title, description, location, address, organization, listed_by, is_aggregator, extracted_organizer')
+    .select('id, title, description, location, address, organization, listed_by, is_aggregator, extracted_organizer, town')
     .in('status', ['approved', 'pending'])
     .gte('date', todayPT())
     .gt('id', afterId)
@@ -84,7 +85,7 @@ export async function POST(request: NextRequest) {
     if (listedByAggregator) {
       const host = ev.extracted_organizer && ev.extracted_organizer.toLowerCase() !== organization.toLowerCase()
         ? ev.extracted_organizer
-        : await resolveHost({ title: ev.title, description: ev.description, ...place, listedBy: organization, sourceId: agg?.sourceId })
+        : await resolveHost({ title: ev.title, description: ev.description, ...place, listedBy: organization, sourceId: agg?.sourceId, town: ev.town })
       if (host) { listedBy = organization; organization = host }
     }
 

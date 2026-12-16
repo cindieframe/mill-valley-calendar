@@ -380,7 +380,7 @@ export async function saveExtractedEvents(p: {
       // Aggregators: credit the real host (the AI reader names it; WordPress gives its
       // organizer); the aggregator is kept as listed_by.
       const host = isAggregator
-        ? await resolveHost({ title, description: ev.description, ...place, organizer: ev.extracted_organizer || ev.organizer, listedBy: organization, sourceId })
+        ? await resolveHost({ title, description: ev.description, ...place, organizer: ev.extracted_organizer || ev.organizer, listedBy: organization, sourceId, town })
         : null
       const eventOrg = host || organization
 
