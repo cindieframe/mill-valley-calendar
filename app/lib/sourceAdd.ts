@@ -20,7 +20,7 @@ export type AddResult = { ok: true; sourceId: number | null; message: string; im
 // ── Reading WordPress events / page event data ───────────────────────────────
 
 /** Check a 'tribe' or 'jsonld' source now. Free: no AI except categorizing new events. */
-export async function importStructured(source: StructuredSource): Promise<{ imported: number; updated: number; found: number; error?: string }> {
+export async function importStructured(source: StructuredSource): Promise<{ imported: number; updated: number; found: number; skipped?: number; error?: string }> {
   const url = source.urls[0]
   if (!url) {
     await markSourceChecked(source.id, { newEvents: 0, error: 'This source has no address.' })
@@ -53,7 +53,7 @@ export async function importStructured(source: StructuredSource): Promise<{ impo
     ? await saveExtractedEvents({ events, websiteUrl: siteLink(source.method, url), organization: source.organization, isAggregator: source.is_aggregator, town: source.town, sourceId: source.id })
     : { imported: 0, updated: 0, skipped: 0, results: [] }
   await markSourceChecked(source.id, { newEvents: saved.imported })
-  return { imported: saved.imported, updated: saved.updated, found: events.length }
+  return { imported: saved.imported, updated: saved.updated, found: events.length, skipped: saved.skipped }
 }
 
 /** Where an event with no link of its own points: the org's calendar page, not the data address. */

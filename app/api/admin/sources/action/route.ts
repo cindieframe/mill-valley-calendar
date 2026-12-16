@@ -104,7 +104,8 @@ export async function POST(request: NextRequest) {
       if (isStructured) {
         const r = await importStructured(source)
         if (r.error) return NextResponse.json({ error: r.error }, { status: 502 })
-        return NextResponse.json({ kind: 'structured', imported: r.imported, updated: r.updated })
+        // found = upcoming events the source lists; skipped = already on Townstir (or past/auto-rejected)
+        return NextResponse.json({ kind: 'structured', found: r.found, imported: r.imported, updated: r.updated, skipped: r.skipped || 0 })
       }
       return NextResponse.json({ error: 'Sweetwater updates arrive by email — paste the email under Import.' }, { status: 400 })
     }

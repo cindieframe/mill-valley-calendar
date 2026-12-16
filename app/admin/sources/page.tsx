@@ -266,7 +266,9 @@ function describe(r: SourceRow, action: string, d: any): string {
     case 'remove': return `Removed ${r.organization}.${d.eventsDeleted ? ` Deleted ${d.eventsDeleted} events.` : ''}${d.eventsKept ? ` Kept ${d.eventsKept} that another source also lists.` : ''}`
     case 'check': {
       const parts = [
+        d.found != null ? `${d.found} upcoming found` : '',
         `${d.imported || 0} new`,
+        d.found != null && d.skipped ? `${d.skipped} already on Townstir` : '',
         d.autoApproved ? `${d.autoApproved} approved automatically` : '',
         d.held ? `${d.held} held for review` : '',
         d.updated ? `${d.updated} updated` : '',
