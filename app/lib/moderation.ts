@@ -18,6 +18,14 @@ const BLOCKED_TITLE_PATTERNS = [
   /\b(?:commission|council|board|committee)\s+(?:regular|special)\s+meeting\b/i,
   /\bcouncil meeting\b/i,
   /\bboard of supervisors\b/i,
+  // Dec 16: holidays and closures listed on city/library calendars — not events.
+  /\blegal holiday\b/i,
+  /\b(?:offices?|library|libraries|city hall|facilities|branches)\s+(?:is\s+|are\s+|will be\s+)?closed\b/i,
+  /^\s*closed\b/i,
+  /\bclosed\s+(?:for|in observance|today|on)\b/i,
+  // A title that is only a holiday's name ("Martin Luther King Day", "Thanksgiving",
+  // "New Year's Eve"). Titles with more in them ("New Year's Eve Dinner at Pelican Inn") stay.
+  /^\s*(?:new year['’]?s(?: day| eve)?|martin luther king(?: jr\.?)?(?:['’]s birthday| day)?|mlk(?: jr\.?)? day|presidents['’]? day|washington['’]?s birthday|lincoln['’]?s birthday|cesar ch[aá]vez day|memorial day|juneteenth|independence day|fourth of july|4th of july|labor day|indigenous peoples['’]? day|columbus day|veterans['’]? day|thanksgiving(?: day| holiday)?|day after thanksgiving|christmas(?: day| eve)?|holiday)(?:\s*(?:holiday|\(observed\)|observed))?\s*[.!]?\s*$/i,
   // Close-but-unsure titles (study session, public hearing, …) are held for review
   // instead — see app/lib/approval.ts.
 
