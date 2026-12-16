@@ -12,7 +12,7 @@ export { titleWords, titleSimilarity } from './titleMatch'
 //   - cancellations ("Canceled: …" titles, iCal STATUS:CANCELLED, AI flag)
 // Server-only.
 
-export type SourceMethod = 'ical' | 'tribe' | 'squarespace' | 'jsonld' | 'ai_page' | 'email' | 'manual_annual'
+export type SourceMethod = 'ical' | 'tribe' | 'squarespace' | 'jsonld' | 'revize' | 'ai_page' | 'email' | 'manual_annual'
 
 export type Snapshot = {
   title: string

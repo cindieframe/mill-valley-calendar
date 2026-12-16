@@ -107,7 +107,7 @@ export async function runChecks(deadline: number): Promise<RunSummary> {
       try {
         if (source.method === 'ai_page') {
           await checkAiSource(source, left, pending, summary)
-        } else if (source.method === 'tribe' || source.method === 'jsonld') {
+        } else if (source.method === 'tribe' || source.method === 'jsonld' || source.method === 'revize') {
           const r = await importStructured(source)
           if (r.error) summary.checked.problems.push(`${source.organization}: ${r.error}`)
           summary.checked.feeds++

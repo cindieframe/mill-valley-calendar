@@ -1,13 +1,15 @@
 import { fetchSource } from './fetchSource'
 import { jsonLdEvents } from './eventDetails'
 import { todayPT } from './dates'
+import ICAL from 'ical.js'
 
 // Events published as data, read without AI:
 //   tribe  — WordPress "The Events Calendar" REST API (/wp-json/tribe/events/v1/events).
 //            Reliable even with 0 events; includes venue, cost and image.
 //   jsonld — schema.org Event data inside the page (<script type="application/ld+json">),
 //            which many ticketing and venue sites publish for search engines.
-// Both return events in the same shape the AI reader produces, so they are saved by
+//   revize — Revize calendar data (see readRevize below).
+// All return events in the same shape the AI reader produces, so they are saved by
 // saveExtractedEvents (extractPage.ts) with the same matching and approval rules.
 // Server-only.
 
@@ -206,4 +208,88 @@ export function readJsonLd(html: string, pageUrl: string): StructuredEvent[] {
     })
   }
   return out
+}
+
+// ── Revize calendars ─────────────────────────────────────────────────────────
+// Revize (many small-town government and library sites, e.g. sausalitolibrary.org)
+// loads its calendar from …/_assets_/plugins/revizeCalendar/calendar_data_handler.php
+// ?webspace=<site>&relative_revize_url=//builder1.revize.com&protocol=https:
+// as a JSON list: title, start ("2026-10-06T11:00:00", local), end, allDay, location,
+// desc (URL-encoded HTML), url, image, rrule ("DTSTART:…\nRRULE:…\nEXDATE:…").
+// Repeating events are expanded into dates with ical.js.
+
+const REVIZE_DAYS_AHEAD = 90
+
+export function revizeDataUrl(siteUrl: string, webspace: string, builderHost = 'builder1.revize.com'): string | null {
+  try {
+    const origin = new URL(siteUrl).origin
+    return `${origin}/_assets_/plugins/revizeCalendar/calendar_data_handler.php?webspace=${encodeURIComponent(webspace)}&relative_revize_url=//${builderHost}&protocol=https:`
+  } catch { return null }
+}
+
+export type RevizeRead = { ok: true; events: StructuredEvent[]; entries: number } | { ok: false; problem: string }
+
+export async function readRevize(dataUrl: string): Promise<RevizeRead> {
+  const res = await fetchSource(dataUrl, 20000)
+  if (!res.ok) return { ok: false, problem: res.problem }
+  let list: unknown
+  try { list = JSON.parse(res.text) } catch { return { ok: false, problem: 'not a Revize calendar' } }
+  if (!Array.isArray(list)) return { ok: false, problem: 'not a Revize calendar' }
+
+  const today = todayPT()
+  const last = datePT(new Date(Date.now() + REVIZE_DAYS_AHEAD * 86400_000))
+  const events: StructuredEvent[] = []
+  for (const raw of list as Record<string, any>[]) {
+    const title = decode(String(raw.title || '')).replace(/<[^>]+>/g, '').trim()
+    if (!title || typeof raw.start !== 'string') continue
+    const allDay = raw.allDay === true || raw.allDay === 'true'
+    let description: string | null = null
+    if (typeof raw.desc === 'string' && raw.desc) {
+      let html = raw.desc
+      try { html = decodeURIComponent(html.replace(/\+/g, ' ')) } catch { /* not encoded */ }
+      description = plainText(html)
+    }
+    const base = {
+      title,
+      location: typeof raw.location === 'string' && raw.location.trim() ? decode(raw.location.trim()) : null,
+      city: null,
+      description,
+      website: typeof raw.url === 'string' && /^https?:/.test(raw.url) ? raw.url : null,
+      image_url: typeof raw.image === 'string' && /^https?:/.test(raw.image) ? raw.image : null,
+      cost: null,
+      cancelled: /\bcancel+ed\b/i.test(title),
+    }
+    for (const start of revizeOccurrences(raw, last)) {
+      const date = start.slice(0, 10)
+      if (date < today || date > last) continue
+      const time = allDay || start.length < 16 ? 'All day' : clock(Number(start.slice(11, 13)), Number(start.slice(14, 16)))
+      events.push({ ...base, date, time })
+    }
+  }
+  return { ok: true, events, entries: list.length }
+}
+
+/** Start times ("YYYY-MM-DDTHH:MM:SS", local) of an entry: itself, or its repeat rule's dates up to `last`. */
+function revizeOccurrences(raw: Record<string, any>, last: string): string[] {
+  const start = String(raw.start).replace(' ', 'T')
+  if (typeof raw.rrule !== 'string' || !raw.rrule.includes('RRULE')) return [start]
+  const lines = raw.rrule.split(/\r?\n/)
+  const value = (name: string) => lines.filter((l: string) => l.toUpperCase().startsWith(`${name}:`)).flatMap((l: string) => l.slice(name.length + 1).split(','))
+  const toIso = (v: string) => v.replace(/^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2}))?Z?$/, (_, y, mo, d, h = '00', mi = '00', s = '00') => `${y}-${mo}-${d}T${h}:${mi}:${s}`)
+  const first = value('DTSTART')[0] ? toIso(value('DTSTART')[0]) : start
+  const skip = new Set(value('EXDATE').map(toIso))
+  const out = new Set<string>(value('RDATE').map(toIso))
+  try {
+    const rule = ICAL.Recur.fromString(value('RRULE')[0])
+    const it = rule.iterator(ICAL.Time.fromDateTimeString(first))
+    for (let i = 0, next = it.next(); next && i < 500; i++, next = it.next()) {
+      const iso = next.toString().slice(0, 19)
+      if (iso.slice(0, 10) > last) break
+      out.add(iso.length === 10 ? `${iso}T00:00:00` : iso)
+    }
+  } catch (err) {
+    console.warn('Revize repeat rule not understood:', raw.rrule, err)
+    out.add(first)
+  }
+  return [...out].filter(s => !skip.has(s)).sort()
 }

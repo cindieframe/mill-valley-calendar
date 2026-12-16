@@ -8,7 +8,7 @@ import { authFetch } from '../../lib/authFetch'
 // (Cindie, Dec 14: show first). Server: api/admin/sources/detect and /add.
 
 export type DetectOption = {
-  method: 'ical' | 'tribe' | 'squarespace' | 'jsonld' | 'ai_page'
+  method: 'ical' | 'tribe' | 'squarespace' | 'jsonld' | 'revize' | 'ai_page'
   url: string
   label: string
   upcoming: number | null
@@ -26,7 +26,7 @@ export type FinderState =
   | { step: 'added'; message: string }
   | { step: 'error'; message: string; detected?: Detected }
 
-const FREE: Record<string, boolean> = { ical: true, tribe: true, squarespace: true, jsonld: true, ai_page: false }
+const FREE: Record<string, boolean> = { ical: true, tribe: true, squarespace: true, jsonld: true, revize: true, ai_page: false }
 
 export async function findEvents(url: string, organization?: string, town?: string): Promise<FinderState> {
   try {

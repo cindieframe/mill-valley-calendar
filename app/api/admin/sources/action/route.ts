@@ -34,7 +34,7 @@ export async function POST(request: NextRequest) {
 
   const isFeed = source.legacy_feed_id != null
   const isAi = source.method === 'ai_page'
-  const isStructured = source.method === 'tribe' || source.method === 'jsonld'   // read without AI
+  const isStructured = ['tribe', 'jsonld', 'revize'].includes(source.method)   // read without AI
 
   switch (action) {
     case 'trust':

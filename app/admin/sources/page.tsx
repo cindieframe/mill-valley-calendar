@@ -22,6 +22,7 @@ const METHOD_LABEL: Record<string, string> = {
   tribe: 'WordPress events',
   squarespace: 'Squarespace',
   jsonld: 'Event data on the page',
+  revize: 'Revize calendar',
   ai_page: 'Reads page (AI)',
   email: 'Email',
   manual_annual: 'Added by hand once a year',

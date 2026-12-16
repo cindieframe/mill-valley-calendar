@@ -2,7 +2,7 @@ import { supabaseAdmin as supabase } from './supabaseAdmin'
 import { importFeed } from './importFeed'
 import { saveExtractedEvents } from './extractPage'
 import { ensureSource, markSourceChecked } from './eventMatch'
-import { readTribe, readJsonLd } from './structuredEvents'
+import { readTribe, readJsonLd, readRevize } from './structuredEvents'
 import { fetchSource } from './fetchSource'
 import { findSourceOrg, stopAiSource } from './sourceActions'
 import { detectSource, methodLabel, type DetectOption } from './detectSource'
@@ -34,6 +34,13 @@ export async function importStructured(source: StructuredSource): Promise<{ impo
       return { imported: 0, updated: 0, found: 0, error: read.problem }
     }
     events = read.events
+  } else if (source.method === 'revize') {
+    const read = await readRevize(url)
+    if (!read.ok) {
+      await markSourceChecked(source.id, { newEvents: 0, error: `Revize calendar: ${read.problem}` })
+      return { imported: 0, updated: 0, found: 0, error: read.problem }
+    }
+    events = read.events
   } else {
     const page = await fetchSource(url, 20000)
     if (!page.ok) {
@@ -43,10 +50,17 @@ export async function importStructured(source: StructuredSource): Promise<{ impo
     events = readJsonLd(page.text, url)
   }
   const saved = events.length
-    ? await saveExtractedEvents({ events, websiteUrl: source.method === 'tribe' ? url.replace(/\/wp-json\/.*$/, '/events/') : url, organization: source.organization, isAggregator: source.is_aggregator, town: source.town, sourceId: source.id })
+    ? await saveExtractedEvents({ events, websiteUrl: siteLink(source.method, url), organization: source.organization, isAggregator: source.is_aggregator, town: source.town, sourceId: source.id })
     : { imported: 0, updated: 0, skipped: 0, results: [] }
   await markSourceChecked(source.id, { newEvents: saved.imported })
   return { imported: saved.imported, updated: saved.updated, found: events.length }
+}
+
+/** Where an event with no link of its own points: the org's calendar page, not the data address. */
+function siteLink(method: string, url: string): string {
+  if (method === 'tribe') return url.replace(/\/wp-json\/.*$/, '/events/')
+  if (method === 'revize') return url.replace(/\/_assets_\/.*$/, '/calendar')
+  return url
 }
 
 /** Remove a no-AI source: deletes the events only it lists; events another source also lists stay. */
@@ -122,7 +136,7 @@ export async function addSource(p: {
   const sourceId = await ensureSource({ town: p.town, organization, method, urls: [url], isAggregator: p.isAggregator })
   if (sourceId == null) return { ok: false, error: 'Couldn’t save the source.' }
 
-  if (method === 'tribe' || method === 'jsonld') {
+  if (method === 'tribe' || method === 'jsonld' || method === 'revize') {
     const r = await importStructured({ id: sourceId, town: p.town, organization, is_aggregator: !!p.isAggregator, method, urls: [url] })
     if (r.error) return { ok: false, error: r.error }
     return { ok: true, sourceId, imported: r.imported, message: r.imported ? `Connected — ${r.imported} new events.` : 'Connected — no new events right now. Checked daily.' }

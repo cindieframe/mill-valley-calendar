@@ -1,7 +1,7 @@
 import { fetchSource } from './fetchSource'
 import { parseICal } from './importFeed'
 import { findSquarespaceEventList, parseSquarespaceEvents } from './squarespace'
-import { readTribe, tribeApiUrl, readJsonLd } from './structuredEvents'
+import { readTribe, tribeApiUrl, readJsonLd, readRevize, revizeDataUrl } from './structuredEvents'
 import { readPage, countEventDates, visibleText } from './pageReader'
 import type { SourceMethod } from './eventMatch'
 
@@ -13,7 +13,7 @@ import type { SourceMethod } from './eventMatch'
 // Squarespace → schema.org event data on the page → AI page reading.
 // Looks only — saves nothing and makes no AI calls. Server-only.
 
-export type DetectMethod = Extract<SourceMethod, 'ical' | 'tribe' | 'squarespace' | 'jsonld' | 'ai_page'>
+export type DetectMethod = Extract<SourceMethod, 'ical' | 'tribe' | 'squarespace' | 'jsonld' | 'revize' | 'ai_page'>
 
 export type DetectOption = {
   method: DetectMethod
@@ -35,10 +35,11 @@ const LABEL: Record<DetectMethod, string> = {
   tribe: 'WordPress events',
   squarespace: 'Squarespace events',
   jsonld: 'Event data on the page',
+  revize: 'Revize calendar',
   ai_page: 'Reads page (AI)',
 }
 // Tie-break when two free options list the same number of events.
-const PRIORITY: DetectMethod[] = ['ical', 'tribe', 'squarespace', 'jsonld']
+const PRIORITY: DetectMethod[] = ['ical', 'tribe', 'revize', 'squarespace', 'jsonld']
 
 const EVENT_WORDS = ['event', 'calendar', 'whats-on', 'what-s-on', 'whatson', 'shows', 'concert', 'performance', 'schedule', 'happening', 'programs', 'classes', 'tickets', 'season']
 const SKIP_WORDS = ['private', 'rental', 'wedding', 'catering', 'past', 'archive', 'login', 'cart', 'donate']
@@ -72,11 +73,12 @@ export async function detectSource(inputUrl: string, opts: { orgName?: string; t
   const htmls = eventsPage === url.href ? [first.text] : [first.text, eventsHtml]
   const notes: string[] = []
 
-  const [icalFound, civic, tribe, squarespace] = await Promise.all([
+  const [icalFound, civic, tribe, squarespace, revize] = await Promise.all([
     findIcalFeeds(url, htmls),
     findCivicPlusFeeds(url, htmls, notes, opts),
     findTribe(url.href),
     findSquarespace(eventsPage, eventsHtml),
+    findRevize(url.href, htmls),
   ])
   // No dates in the downloaded page: its events may load with JavaScript — look
   // again in a real browser before saying it has none (Revize, BiblioCommons, Wix).
@@ -92,7 +94,7 @@ export async function detectSource(inputUrl: string, opts: { orgName?: string; t
   }
   const jsonld = jsonLdOption(eventsHtml, eventsPage)
 
-  const free = [...icalFound, ...civic, tribe, squarespace, jsonld].filter((o): o is DetectOption => !!o)
+  const free = [...icalFound, ...civic, tribe, revize, squarespace, jsonld].filter((o): o is DetectOption => !!o)
   // Event data that covers only a few of the events the page shows (e.g. one featured event) isn't enough.
   const usable = free.filter(o => o.method !== 'jsonld' || (o.upcoming || 0) >= 3 || (o.upcoming || 0) * 2 >= datesSeen)
 
@@ -118,7 +120,7 @@ export async function detectSource(inputUrl: string, opts: { orgName?: string; t
   } else {
     // No free option lists anything right now. A WordPress events calendar is reliable
     // even when empty; an empty feed is chosen only if the page shows no events either.
-    const emptyOk = usable.find(o => o.method === 'tribe') || (datesSeen < 3 ? usable.find(o => o.method === 'ical') : undefined)
+    const emptyOk = usable.find(o => o.method === 'tribe' || o.method === 'revize') || (datesSeen < 3 ? usable.find(o => o.method === 'ical') : undefined)
     best = emptyOk ? { ...emptyOk, note: 'No upcoming events right now — it will be checked daily.' } : ai
   }
   const others = [...usable.filter(o => o !== best && o.url !== best.url), ...(best.method === 'ai_page' ? [] : [ai])]
@@ -273,6 +275,26 @@ async function findSquarespace(pageUrl: string, html: string): Promise<DetectOpt
     label: LABEL.squarespace,
     upcoming: events.length,
     sample: events.slice(0, 3).map(e => ({ title: e.summary, date: e.dateStr })),
+  }
+}
+
+/** Revize sites name their "webspace" in page links (e.g. the staff login); the calendar data comes from it. */
+async function findRevize(pageUrl: string, htmls: string[]): Promise<DetectOption | null> {
+  const html = htmls.find(h => /revize/i.test(h) && /webspace=/i.test(h))
+  if (!html) return null
+  const webspace = html.match(/webspace=([A-Za-z0-9_-]+)/i)?.[1]
+  if (!webspace) return null
+  const builder = html.match(/\/\/((?:builder|cms)\d*\.revize\.com)/i)?.[1] || 'builder1.revize.com'
+  const dataUrl = revizeDataUrl(pageUrl, webspace, builder)
+  if (!dataUrl) return null
+  const read = await readRevize(dataUrl)
+  if (!read.ok) return null
+  return {
+    method: 'revize',
+    url: dataUrl,
+    label: LABEL.revize,
+    upcoming: read.events.length,
+    sample: read.events.slice(0, 3).map(e => ({ title: e.title, date: e.date })),
   }
 }
 
