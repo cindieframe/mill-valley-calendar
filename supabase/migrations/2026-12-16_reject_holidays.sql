@@ -1,6 +1,8 @@
--- Holidays and closures listed as events (Dec 16, 2026): "Martin Luther King Day",
--- "Legal Holiday – City Offices Closed", "Library Closed". New imports reject these
--- automatically (app/lib/moderation.ts); this rejects the upcoming ones already stored.
+-- Closures and legal holidays listed as events (Dec 16, 2026): "Library Closed for
+-- Martin Luther King, Jr. Day", "Christmas Day - Legal Holiday", "CLOSED — MLK Day".
+-- New imports reject these automatically (app/lib/moderation.ts); this rejects the
+-- upcoming ones already stored. Titles that are only a holiday's name ("New Years")
+-- are NOT rejected — they can be a business's real event; new ones are held for review.
 -- Events a person submitted are left alone. Rejected events stay under Admin → Rejected.
 -- Run in Supabase → SQL Editor as is — no changes needed. Safe to re-run.
 begin;
@@ -16,7 +18,6 @@ update public.events e
      or e.title ~* '\m(offices?|library|libraries|city hall|facilities|branches)\s+(is\s+|are\s+|will be\s+)?closed\M'
      or e.title ~* '^\s*closed\M'
      or e.title ~* '\mclosed\s+(for|in observance|today|on)\M'
-     or e.title ~* '^\s*(new year[''’]?s( day| eve)?|martin luther king( jr\.?)?([''’]s birthday| day)?|mlk( jr\.?)? day|presidents[''’]? day|washington[''’]?s birthday|lincoln[''’]?s birthday|cesar ch[aá]vez day|memorial day|juneteenth|independence day|fourth of july|4th of july|labor day|indigenous peoples[''’]? day|columbus day|veterans[''’]? day|thanksgiving( day| holiday)?|day after thanksgiving|christmas( day| eve)?|holiday)(\s*(holiday|\(observed\)|observed))?\s*[.!]?\s*$'
    );
 
 commit;

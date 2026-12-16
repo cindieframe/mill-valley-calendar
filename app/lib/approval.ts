@@ -1,3 +1,4 @@
+import { isHolidayNameOnly } from './moderation'
 import { supabaseAdmin as supabase } from './supabaseAdmin'
 
 // Approval rules for imported events (Cindie, Dec 13, 2026):
@@ -124,6 +125,7 @@ export function decideNewEvent(p: {
     reasons.push(`Venue is in ${city}`)
   }
   if (looksLikeMeeting(p.title)) reasons.push('Looks like a meeting')
+  if (isHolidayNameOnly(p.title)) reasons.push('Title is only a holiday name — is it an event?')
   if (p.possibleDuplicateOf) reasons.push(`Possible duplicate of #${p.possibleDuplicateOf.id} "${p.possibleDuplicateOf.title}"`)
   if (!(p.time || '').trim()) reasons.push('No time')
 

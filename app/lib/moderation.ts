@@ -23,9 +23,6 @@ const BLOCKED_TITLE_PATTERNS = [
   /\b(?:offices?|library|libraries|city hall|facilities|branches)\s+(?:is\s+|are\s+|will be\s+)?closed\b/i,
   /^\s*closed\b/i,
   /\bclosed\s+(?:for|in observance|today|on)\b/i,
-  // A title that is only a holiday's name ("Martin Luther King Day", "Thanksgiving",
-  // "New Year's Eve"). Titles with more in them ("New Year's Eve Dinner at Pelican Inn") stay.
-  /^\s*(?:new year['’]?s(?: day| eve)?|martin luther king(?: jr\.?)?(?:['’]s birthday| day)?|mlk(?: jr\.?)? day|presidents['’]? day|washington['’]?s birthday|lincoln['’]?s birthday|cesar ch[aá]vez day|memorial day|juneteenth|independence day|fourth of july|4th of july|labor day|indigenous peoples['’]? day|columbus day|veterans['’]? day|thanksgiving(?: day| holiday)?|day after thanksgiving|christmas(?: day| eve)?|holiday)(?:\s*(?:holiday|\(observed\)|observed))?\s*[.!]?\s*$/i,
   // Close-but-unsure titles (study session, public hearing, …) are held for review
   // instead — see app/lib/approval.ts.
 
@@ -36,4 +33,13 @@ export const AUTO_REJECT_NOTE = 'Auto-rejected: administrative event not suitabl
 export function shouldAutoReject(title: string): boolean {
   if (!title) return false
   return BLOCKED_TITLE_PATTERNS.some(pattern => pattern.test(title))
+}
+
+// A title that is only a holiday's name ("Martin Luther King Day", "New Year's Eve").
+// Not rejected — a business's "New Years" can be its New Year's Eve dinner (Pelican Inn,
+// Dec 16) — but held for a person to check (app/lib/approval.ts).
+const HOLIDAY_NAME_ONLY = /^\s*(?:new year['’]?s(?: day| eve)?|martin luther king(?: jr\.?)?(?:['’]s birthday| day)?|mlk(?: jr\.?)? day|presidents['’]? day|washington['’]?s birthday|lincoln['’]?s birthday|cesar ch[aá]vez day|memorial day|juneteenth|independence day|fourth of july|4th of july|labor day|indigenous peoples['’]? day|columbus day|veterans['’]? day|thanksgiving(?: day| holiday)?|day after thanksgiving|christmas(?: day| eve)?|holiday)(?:\s*(?:holiday|\(observed\)|observed))?\s*[.!]?\s*$/i
+
+export function isHolidayNameOnly(title: string): boolean {
+  return HOLIDAY_NAME_ONLY.test(title || '')
 }
