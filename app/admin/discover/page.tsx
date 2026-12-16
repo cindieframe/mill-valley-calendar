@@ -34,6 +34,7 @@ function DiscoverOrgsInner() {
   const [state, setState] = useState('CA')
   const [loading, setLoading] = useState(false)
   const [orgs, setOrgs] = useState<OrgResult[]>([])
+  const [bulk, setBulk] = useState<{ done: number; total: number } | null>(null)   // Find events for selected
   const [totalFound, setTotalFound] = useState(0)
   const [blockedSkipped, setBlockedSkipped] = useState(0)
   const [alreadyKnownSkipped, setAlreadyKnownSkipped] = useState(0)
@@ -112,6 +113,7 @@ function DiscoverOrgsInner() {
       setTotalFound(data.total_found || 0)
       setBlockedSkipped(data.blocked_skipped || 0)
       setAlreadyKnownSkipped(data.already_known_skipped || 0)
+      setBulk(null)
       setOrgs((data.orgs || []).map((o: any) => ({
         ...o,
         selected: !o.already_imported && !o.feed_already_connected,
@@ -200,14 +202,18 @@ function DiscoverOrgsInner() {
     setFinder(index, r.ok ? { step: 'added', message: r.message } : { step: 'error', message: r.message, detected })
   }
 
-  // Find events for every selected org, two at a time.
+  // Find events for every selected org, two at a time, with progress at the top.
   async function findAllSelected() {
     const targets = orgs.map((o, i) => ({ o, i })).filter(({ o }) => o.selected && !o.dismissed && !o.already_imported && o.finder.step === 'idle')
+    if (!targets.length) return
     let next = 0
+    let done = 0
+    setBulk({ done: 0, total: targets.length })
     async function worker() {
       while (next < targets.length) {
         const { i } = targets[next++]
         await find(i)
+        setBulk({ done: ++done, total: targets.length })
       }
     }
     await Promise.all([worker(), worker()])
@@ -458,10 +464,12 @@ function DiscoverOrgsInner() {
                       New orgs ({newOrgs.length})
                     </span>
                   </div>
-                  <button onClick={findAllSelected}
-                    style={{ ...btn, background: '#1a3d2b', color: 'white', padding: '6px 14px', fontSize: '12px' }}>
-                    Find events for selected
-                  </button>
+                  {bulk && bulk.done < bulk.total
+                    ? <span style={{ fontSize: '13px', color: '#374151', fontWeight: 600 }}>Checking {bulk.done + 1} of {bulk.total}…</span>
+                    : <button onClick={findAllSelected}
+                        style={{ ...btn, background: '#1a3d2b', color: 'white', padding: '6px 14px', fontSize: '12px' }}>
+                        {bulk ? `Checked ${bulk.total} — find events for more` : 'Find events for selected'}
+                      </button>}
                 </div>
                 <div style={{ fontSize: '12px', color: '#9ca3af', marginBottom: '10px' }}>
                   Find events shows the best way to read each org — free (calendar feed, WordPress, Squarespace, event data) or AI. Nothing is added until you click Add; added orgs appear on the Sources page and are checked automatically.

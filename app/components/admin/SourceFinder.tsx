@@ -14,6 +14,7 @@ export type DetectOption = {
   upcoming: number | null
   sample: { title: string; date: string }[]
   note?: string
+  noEvents?: boolean   // AI option, but the page shows no events even in a browser
 }
 type Detected = { eventsPage: string; best: DetectOption; others: DetectOption[]; notes: string[] }
 
@@ -88,6 +89,9 @@ export function FinderResult({ state, onAdd }: { state: FinderState; onAdd: (opt
 
 function OptionRow({ option, best, busy, onAdd }: { option: DetectOption; best?: boolean; busy: boolean; onAdd: (o: DetectOption) => void }) {
   const free = FREE[option.method]
+  // Nothing to read: say so plainly, and don't make Add look like the recommended step.
+  const empty = !!option.noEvents
+  const primary = best && !empty
   const count = option.upcoming == null ? '' : option.upcoming === 0 ? ' — no upcoming events right now' : ` — ${option.upcoming} upcoming`
   return (
     <div style={{
@@ -98,8 +102,10 @@ function OptionRow({ option, best, busy, onAdd }: { option: DetectOption; best?:
     }}>
       <div style={{ minWidth: 0, fontSize: '12px', color: '#374151' }}>
         <div>
-          {best && <strong>Best: </strong>}{option.label}{count}
-          <span style={{ color: free ? '#166534' : '#92400e' }}>{free ? ' · free' : ' · uses AI (a few cents per change)'}</span>
+          {empty
+            ? <strong style={{ color: '#92400e' }}>No events found on this page</strong>
+            : <>{best && <strong>Best: </strong>}{option.label}{count}
+              <span style={{ color: free ? '#166534' : '#92400e' }}>{free ? ' · free' : ' · uses AI (a few cents per change)'}</span></>}
         </div>
         {option.sample.length > 0 && (
           <div style={{ color: '#6b7280', marginTop: '2px' }}>
@@ -110,8 +116,8 @@ function OptionRow({ option, best, busy, onAdd }: { option: DetectOption; best?:
         <div style={{ color: '#9ca3af', fontSize: '11px', marginTop: '2px', wordBreak: 'break-all' }}>{option.url}</div>
       </div>
       <button disabled={busy} onClick={() => onAdd(option)}
-        style={{ ...pill, background: best ? '#1a3d2b' : 'white', color: best ? 'white' : '#374151', border: best ? 'none' : '1.5px solid #d1d5db', opacity: busy ? 0.6 : 1 }}>
-        {busy ? 'Adding…' : 'Add'}
+        style={{ ...pill, background: primary ? '#1a3d2b' : 'white', color: primary ? 'white' : '#374151', border: primary ? 'none' : '1.5px solid #d1d5db', opacity: busy ? 0.6 : 1 }}>
+        {busy ? 'Adding…' : empty ? 'Add anyway' : 'Add'}
       </button>
     </div>
   )

@@ -21,10 +21,18 @@ export type PageFetch =
 
 /**
  * Direct download (as Townstir, then as a regular browser for sites that refuse
- * bots); a real browser (Browserless) when that fails or the page is nearly empty
- * because its events load with JavaScript.
+ * bots); a real browser (Browserless) when that fails, the page is nearly empty,
+ * or it shows no event dates at all — many calendars (Revize, BiblioCommons, Wix)
+ * load their events with JavaScript after the menus and footer arrive.
+ * preferBrowser: the last read of this page needed the browser — go straight there.
+ * Browserless is used only for such pages (its free monthly allowance); no AI cost.
  */
-export async function readPage(url: string): Promise<PageFetch> {
+export async function readPage(url: string, opts: { preferBrowser?: boolean } = {}): Promise<PageFetch> {
+  if (opts.preferBrowser) {
+    const rendered = await renderInBrowser(url)
+    if (rendered) return { ok: true, html: rendered, via: 'browserless' }
+  }
+
   let html = ''
   let problem = ''
   for (const userAgent of [TOWNSTIR_UA, BROWSER_UA]) {
@@ -44,23 +52,14 @@ export async function readPage(url: string): Promise<PageFetch> {
   }
 
   const visible = stripTags(cleanHtml(html))
-  if (visible.length >= 200) return { ok: true, html, via: 'direct' }
+  if (visible.length >= 200 && hasEventDates(visible)) return { ok: true, html, via: 'direct' }
 
-  if (process.env.BROWSERLESS_API_KEY) {
-    console.log(`Direct fetch ${problem || 'returned little content'} — trying Browserless for:`, url)
-    try {
-      const res = await fetch(`https://production-sfo.browserless.io/content?token=${process.env.BROWSERLESS_API_KEY}`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ url, waitForTimeout: 6000 }),
-        signal: AbortSignal.timeout(60000),
-      })
-      if (res.ok) {
-        const rendered = await res.text()
-        if (rendered.length >= 100) return { ok: true, html: rendered, via: 'browserless' }
-      }
-    } catch (err) {
-      console.error('Browserless fallback failed:', err)
+  if (!opts.preferBrowser) {
+    console.log(`Direct fetch ${problem || (visible.length < 200 ? 'returned little content' : 'shows no event dates')} — trying a browser for:`, url)
+    const rendered = await renderInBrowser(url)
+    // Keep the browser's copy when it shows dates, or when the download had almost nothing.
+    if (rendered && (hasEventDates(stripTags(cleanHtml(rendered))) || visible.length < 200)) {
+      return { ok: true, html: rendered, via: 'browserless' }
     }
   }
 
@@ -69,6 +68,42 @@ export async function readPage(url: string): Promise<PageFetch> {
     ok: false,
     problem: `Could not read that page${problem ? ` (${problem})` : ''}. Check the address opens in your browser; if it does, the site may be blocking automated readers.`,
   }
+}
+
+/** The page after its JavaScript has run (Browserless), or null. */
+async function renderInBrowser(url: string): Promise<string | null> {
+  if (!process.env.BROWSERLESS_API_KEY) return null
+  try {
+    const res = await fetch(`https://production-sfo.browserless.io/content?token=${process.env.BROWSERLESS_API_KEY}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ url, waitForTimeout: 6000 }),
+      signal: AbortSignal.timeout(60000),
+    })
+    if (!res.ok) return null
+    const rendered = await res.text()
+    return rendered.length >= 100 ? rendered : null
+  } catch (err) {
+    console.error('Browserless failed:', err)
+    return null
+  }
+}
+
+// "Dec 19", "December 19", "19 Dec", "12/19" — a calendar or events list shows these.
+const DATE_LIKE = /\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?\s+\d{1,2}\b|\b\d{1,2}\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\b|\b\d{1,2}\/\d{1,2}(?:\/\d{2,4})?\b|\b\d{4}-\d{2}-\d{2}\b/gi
+
+/** Distinct date-like phrases in visible text. */
+export function countEventDates(text: string): number {
+  return new Set((text.match(DATE_LIKE) || []).map(d => d.toLowerCase().replace(/\s+/g, ' '))).size
+}
+
+export function hasEventDates(text: string): boolean {
+  return countEventDates(text) > 0
+}
+
+/** Visible text of a page (scripts, styles and tags removed). */
+export function visibleText(html: string): string {
+  return stripTags(cleanHtml(html))
 }
 
 // ── Sections ─────────────────────────────────────────────────────────────────
@@ -246,13 +281,18 @@ function joinSections(sections: Section[]): { text: string; images: string[]; co
 // ── Saved page state (source_pages) ──────────────────────────────────────────
 
 export async function loadPageHashes(sourceId: number, url: string): Promise<string[] | null> {
+  return (await loadPageState(sourceId, url)).hashes
+}
+
+/** What the last successful read saw, and whether it needed the browser. */
+export async function loadPageState(sourceId: number, url: string): Promise<{ hashes: string[] | null; via: string | null }> {
   const { data } = await supabase
     .from('source_pages')
-    .select('section_hashes')
+    .select('section_hashes, fetched_via')
     .eq('source_id', sourceId)
     .eq('url', url)
     .maybeSingle()
-  return (data?.section_hashes as string[] | null) ?? null
+  return { hashes: (data?.section_hashes as string[] | null) ?? null, via: data?.fetched_via ?? null }
 }
 
 /** Records what a successful read saw, so the next check compares against it. */

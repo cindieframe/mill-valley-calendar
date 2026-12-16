@@ -2,6 +2,7 @@ import { fetchSource } from './fetchSource'
 import { parseICal } from './importFeed'
 import { findSquarespaceEventList, parseSquarespaceEvents } from './squarespace'
 import { readTribe, tribeApiUrl, readJsonLd } from './structuredEvents'
+import { readPage, countEventDates, visibleText } from './pageReader'
 import type { SourceMethod } from './eventMatch'
 
 // Finds the best way to read an organization's events, cheapest first (part 4 of
@@ -21,6 +22,7 @@ export type DetectOption = {
   upcoming: number | null         // null for AI (unknown until read)
   sample: { title: string; date: string }[]
   note?: string
+  noEvents?: boolean              // AI option for a page that shows no event dates, even in a browser
   matchesOrg?: boolean            // city calendar category whose name fits the org ("Library Calendar" ↔ "San Anselmo Library")
 }
 
@@ -76,8 +78,19 @@ export async function detectSource(inputUrl: string, opts: { orgName?: string; t
     findTribe(url.href),
     findSquarespace(eventsPage, eventsHtml),
   ])
+  // No dates in the downloaded page: its events may load with JavaScript — look
+  // again in a real browser before saying it has none (Revize, BiblioCommons, Wix).
+  let datesSeen = countDates(eventsHtml)
+  let rendered = false
+  if (datesSeen === 0) {
+    const page = await readPage(eventsPage)
+    if (page.ok && page.via === 'browserless') {
+      eventsHtml = page.html
+      datesSeen = countDates(eventsHtml)
+      rendered = true
+    }
+  }
   const jsonld = jsonLdOption(eventsHtml, eventsPage)
-  const datesSeen = countDates(eventsHtml)
 
   const free = [...icalFound, ...civic, tribe, squarespace, jsonld].filter((o): o is DetectOption => !!o)
   // Event data that covers only a few of the events the page shows (e.g. one featured event) isn't enough.
@@ -89,7 +102,10 @@ export async function detectSource(inputUrl: string, opts: { orgName?: string; t
     label: LABEL.ai_page,
     upcoming: null,
     sample: [],
-    note: datesSeen ? `The page mentions about ${datesSeen} dates.` : 'No dates found on the page — it may load events with JavaScript.',
+    note: datesSeen
+      ? `The page mentions about ${datesSeen} dates${rendered ? ' (after it loads in a browser — Townstir reads it that way)' : ''}.`
+      : 'No events found on this page, even after loading it in a browser. Open it yourself before adding — if it lists none, Hide it.',
+    noEvents: datesSeen === 0,
   }
 
   // A city calendar category named for this org beats a bigger one that isn't
@@ -141,15 +157,9 @@ function findEventsLink(html: string, pageUrl: string): string | null {
   return scored[0]?.href || null
 }
 
-const DATE_PATTERN = /\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?\s+\d{1,2}\b|\b\d{1,2}\/\d{1,2}(?:\/\d{2,4})?\b/gi
-
 /** Distinct date-like phrases in the page's visible text (a rough events count). */
 function countDates(html: string): number {
-  const text = html
-    .replace(/<script[\s\S]*?<\/script>/gi, ' ')
-    .replace(/<style[\s\S]*?<\/style>/gi, ' ')
-    .replace(/<[^>]+>/g, ' ')
-  return new Set((text.match(DATE_PATTERN) || []).map(s => s.toLowerCase().replace(/\s+/g, ' '))).size
+  return countEventDates(visibleText(html))
 }
 
 // ── Calendar feeds ───────────────────────────────────────────────────────────

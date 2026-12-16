@@ -3,7 +3,7 @@ import { supabaseAdmin as supabase } from './supabaseAdmin'
 import { todayPT } from './dates'
 import { markSourceChecked } from './eventMatch'
 import { syncFeed, findSourceOrg, aiSourcePages } from './sourceActions'
-import { readPage, pageSections, selectForExtraction, loadPageHashes, savePageState } from './pageReader'
+import { readPage, pageSections, selectForExtraction, loadPageState, savePageState } from './pageReader'
 import { buildExtractionPrompt, parseEventsJson, saveExtractedEvents, cutOffNote, EXTRACT_MODEL, EXTRACT_MAX_TOKENS } from './extractPage'
 import { aiBudget, estimateCostUsd, logAiUsage, type AiBudget } from './aiUsage'
 import { importStructured, redetectAiSource, type RedetectOutcome } from './sourceAdd'
@@ -197,13 +197,15 @@ async function checkAiSource(source: ClaimedSource, left: { usd: number }, pendi
 
   for (const [index, url] of pages.entries()) {
     if (inFlight.has(url)) { read++; continue }
-    const page = await readPage(url)
+    const last = await loadPageState(source.id, url)
+    // A page that needed a real browser last time goes straight there.
+    const page = await readPage(url, { preferBrowser: last.via === 'browserless' })
     if (!page.ok) { problems.push(page.problem); continue }
     read++
     summary.checked.aiPages++
 
     const sections = pageSections(page.html)
-    const previous = await loadPageHashes(source.id, url)
+    const previous = last.hashes
     const selection = selectForExtraction(sections, previous)
 
     if (selection.mode === 'none') {
