@@ -6,8 +6,9 @@
 --    to Pickleweed. Source 110 ("San Rafael Public Library", srpubliclibrary.org/?ical=1)
 --    is an empty duplicate. → Remove 110, rename 10 and its events.
 -- 2. San Anselmo Library: source 47 read the whole town calendar with AI. The town's
---    CivicPlus calendar has its own "Library Calendar" (CID 22) with a free feed.
---    → Switch to that feed; existing events move to it (no duplicates); AI reading stops.
+--    "Library Calendar" feed (catID 22) is already connected as source 113 but named
+--    "San Anselmo Volunteer Program". → Rename 113 + its events to San Anselmo Library,
+--    move 47's events onto it, stop the AI source.
 begin;
 
 -- ── 1. San Rafael Public Library ────────────────────────────────────────────
@@ -32,26 +33,23 @@ select 'San Rafael Public Library', 'San Rafael', 'https://srpubliclibrary.org',
  where not exists (select 1 from public.organizations where lower(name) = 'san rafael public library');
 
 -- ── 2. San Anselmo Library → the town's Library Calendar feed ───────────────
-insert into public.ical_feeds (url, organization, town, active)
-select 'https://www.sananselmo.gov/common/modules/iCalendar/iCalendar.aspx?catID=22&feed=calendar',
-       'San Anselmo Library', 'San Anselmo', true
- where not exists (select 1 from public.ical_feeds
-                    where url = 'https://www.sananselmo.gov/common/modules/iCalendar/iCalendar.aspx?catID=22&feed=calendar');
+-- The feed is already connected as source 113, but under the wrong name
+-- ("San Anselmo Volunteer Program": Discover picked the town's busiest calendar for
+-- that org — fixed in code Dec 15). Rename it and its events to San Anselmo Library.
+update public.events e
+   set organization = 'San Anselmo Library'
+ where e.organization = 'San Anselmo Volunteer Program'
+   and exists (select 1 from public.event_sources es where es.event_id = e.id and es.source_id = 113);
+update public.ical_feeds
+   set organization = 'San Anselmo Library'
+ where id = (select legacy_feed_id from public.sources where id = 113);
+update public.sources
+   set organization = 'San Anselmo Library',
+       note = 'Library Calendar feed (town calendar). Was listed as San Anselmo Volunteer Program; renamed Dec 15.'
+ where id = 113;
 
-insert into public.sources (town, organization, method, urls, status, is_aggregator, legacy_feed_id, trusted, note)
-select 'San Anselmo', 'San Anselmo Library', 'ical',
-       array['https://www.sananselmo.gov/common/modules/iCalendar/iCalendar.aspx?catID=22&feed=calendar'],
-       'active', false, f.id,
-       coalesce((select trusted from public.sources where id = 47), false),
-       'Switched from reading the town calendar (AI) to the Library Calendar feed — free (Dec 15).'
-  from public.ical_feeds f
- where f.url = 'https://www.sananselmo.gov/common/modules/iCalendar/iCalendar.aspx?catID=22&feed=calendar'
-   and not exists (select 1 from public.sources s
-                    where s.town = 'San Anselmo' and lower(s.organization) = 'san anselmo library' and s.method = 'ical');
-
--- Existing events move to the feed source, so the first import recognizes them.
-select public.move_event_sources(47, (select id from public.sources
-  where town = 'San Anselmo' and lower(organization) = 'san anselmo library' and method = 'ical'))
+-- The AI source's events move to the feed source, so they aren't listed twice.
+select public.move_event_sources(47, 113)
  where exists (select 1 from public.sources where id = 47);
 
 -- Stop the AI source (keep the organization and its events).
@@ -63,7 +61,6 @@ delete from public.sources where id = 47;
 
 commit;
 
--- Check (run after): should list source 10 as San Rafael Public Library, no 110, and
--- San Anselmo Library as a calendar feed.
---   select id, town, organization, method, urls from sources where id in (10, 110, 47)
---      or (town = 'San Anselmo' and organization ilike '%library%');
+-- Check (run after): source 10 = San Rafael Public Library, 113 = San Anselmo Library;
+-- no 110, no 47.
+--   select id, town, organization, method from sources where id in (10, 110, 47, 113);
