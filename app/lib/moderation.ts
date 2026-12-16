@@ -23,6 +23,10 @@ const BLOCKED_TITLE_PATTERNS = [
   /\b(?:offices?|library|libraries|city hall|facilities|branches)\s+(?:is\s+|are\s+|will be\s+)?closed\b/i,
   /^\s*closed\b/i,
   /\bclosed\s+(?:for|in observance|today|on)\b/i,
+  // Dec 16: private bookings on community-center calendars ("PRIVATE RENTAL | name").
+  /\bprivate\s+(?:rental|event|party|booking|function|reservation)\b/i,
+  /\bfacility\s+rental\b/i,
+  /\b(?:room|hall)\s+(?:is\s+)?(?:rented|reserved|booked)\b/i,
   // Close-but-unsure titles (study session, public hearing, …) are held for review
   // instead — see app/lib/approval.ts.
 

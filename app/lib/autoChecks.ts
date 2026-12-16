@@ -1,4 +1,5 @@
 import Anthropic from '@anthropic-ai/sdk'
+import { loadSkipTitles } from './skipTitles'
 import { supabaseAdmin as supabase } from './supabaseAdmin'
 import { todayPT } from './dates'
 import { markSourceChecked } from './eventMatch'
@@ -194,6 +195,8 @@ async function checkAiSource(source: ClaimedSource, left: { usd: number }, pendi
   const problems: string[] = []
   let read = 0
   let capped = false
+  // Listings this source had rejected before are never sent to the AI again.
+  const skip = await loadSkipTitles(source.id)
 
   for (const [index, url] of pages.entries()) {
     if (inFlight.has(url)) { read++; continue }
@@ -206,7 +209,7 @@ async function checkAiSource(source: ClaimedSource, left: { usd: number }, pendi
 
     const sections = pageSections(page.html)
     const previous = last.hashes
-    const selection = selectForExtraction(sections, previous)
+    const selection = selectForExtraction(sections, previous, { skipKeys: skip.keys })
 
     if (selection.mode === 'none') {
       await savePageState({ sourceId: source.id, url, hashes: selection.commitHashes, via: page.via, changed: false })

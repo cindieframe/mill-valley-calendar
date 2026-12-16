@@ -1,4 +1,6 @@
 import { fetchSource } from './fetchSource'
+import { loadSkipTitles } from './skipTitles'
+import { cleanTitle } from './htmlText'
 import { supabaseAdmin as supabase } from './supabaseAdmin'
 import { shouldAutoReject, AUTO_REJECT_NOTE, isNotSpecial, NOT_SPECIAL_NOTE } from './moderation'
 import {
@@ -447,9 +449,12 @@ export async function importFeed(params: { feedUrl: string; organization: string
     const matcher = await createMatcher({
       sourceId, town, dates: events.map((e: any) => e.dateStr), uids: events.map((e: any) => e.uid),
     })
+    // Titles this source had rejected before (app/lib/skipTitles.ts): skipped, no AI call.
+    const skip = await loadSkipTitles(sourceId)
 
     for (const ev of events) {
       try {
+        if (ev.summary) ev.summary = cleanTitle(ev.summary)
         // A title like "Canceled: Teen Advisory Board" is the event, cancelled.
         const cancel = readCancellation(ev.summary, ev.description)
         const title = cancel.title
@@ -532,6 +537,8 @@ export async function importFeed(params: { feedUrl: string; organization: string
 
         // Never seen, and already cancelled → nothing to list.
         if (isCancelled) { skipped++; continue }
+        // A listing this source had rejected before: not saved again, no AI call.
+        if (skip.has(title)) { skipped++; continue }
 
         // Auto-moderation — new administrative events are stored once as rejected,
         // and their uid is recorded so later syncs skip them above.

@@ -1,4 +1,6 @@
 import Anthropic from '@anthropic-ai/sdk'
+import { loadSkipTitles } from './skipTitles'
+import { cleanTitle } from './htmlText'
 import { supabaseAdmin as supabase } from './supabaseAdmin'
 import { shouldAutoReject, AUTO_REJECT_NOTE, cleanKind, isNotSpecial, NOT_SPECIAL_NOTE, kindPromptGuide } from './moderation'
 import { findSquarespaceEventList } from './squarespace'
@@ -161,7 +163,8 @@ export async function extractFromPage(params: {
     const page = await readPage(websiteUrl)
     if (!page.ok) return respond({ error: page.problem }, { status: 400 })
     const sections = pageSections(page.html)
-    const selection = selectForExtraction(sections, null, { force: true })
+    const skipKeys = (await loadSkipTitles(sourceId ?? null)).keys
+    const selection = selectForExtraction(sections, null, { force: true, skipKeys })
     if (!selection.text) {
       return respond({ error: 'That page has no readable text. Check the address opens in your browser.' }, { status: 400 })
     }
@@ -191,7 +194,7 @@ export async function extractFromPage(params: {
     // event-like text differs from the last read (keeps the quiet-page timer honest).
     if (sourceId != null) {
       const previous = await loadPageHashes(sourceId, websiteUrl)
-      const changed = selectForExtraction(sections, previous).mode !== 'none'
+      const changed = selectForExtraction(sections, previous, { skipKeys }).mode !== 'none'
       await savePageState({ sourceId, url: websiteUrl, hashes: selection.commitHashes, via: page.via, changed })
     }
 
@@ -324,8 +327,9 @@ export async function saveExtractedEvents(p: {
     const matcher = await createMatcher({ sourceId, town, dates: parsed.events.map((e: any) => e.date), uids: [] })
     // AI-read pages start untrusted (always reviewed); the rules still move events
     // whose address is in another town and note why each one is held.
-    const [trusted, directory] = await Promise.all([isSourceTrusted(sourceId), loadTownDirectory()])
+    const [trusted, directory, skip] = await Promise.all([isSourceTrusted(sourceId), loadTownDirectory(), loadSkipTitles(sourceId)])
     for (const ev of parsed.events) {
+      if (ev.title) ev.title = cleanTitle(ev.title)
       if (!ev.date || !/^\d{4}-\d{2}-\d{2}$/.test(ev.date)) { skipped++; continue }
       if (ev.date < today) { skipped++; continue }
       if (!ev.title) { skipped++; continue }
@@ -353,6 +357,8 @@ export async function saveExtractedEvents(p: {
         continue
       }
       if (isCancelled) { skipped++; continue }
+      // A listing this source had rejected before: not saved again, no AI call.
+      if (skip.has(title)) { skipped++; continue }
 
       if (shouldAutoReject(title)) {
         const { data: rejected } = await supabase.from('events').insert([{

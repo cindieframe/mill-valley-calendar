@@ -1,3 +1,5 @@
+import { isSkippedSection } from './skipTitles'
+import { decodeEntities } from './htmlText'
 import { createHash } from 'crypto'
 import { supabaseAdmin as supabase } from './supabaseAdmin'
 
@@ -124,19 +126,6 @@ function stripTags(html: string): string {
   return decodeEntities(html.replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim()
 }
 
-function decodeEntities(s: string): string {
-  return s
-    .replace(/&nbsp;/gi, ' ')
-    .replace(/&amp;/gi, '&')
-    .replace(/&quot;/gi, '"')
-    .replace(/&#0?39;|&apos;|&rsquo;|&lsquo;/gi, "'")
-    .replace(/&ldquo;|&rdquo;/gi, '"')
-    .replace(/&ndash;/gi, '–')
-    .replace(/&mdash;/gi, '—')
-    .replace(/&lt;/gi, '<')
-    .replace(/&gt;/gi, '>')
-    .replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n)))
-}
 
 function imagesIn(html: string): string[] {
   const found = [
@@ -231,15 +220,23 @@ export type PageSelection = {
  * Chooses what to send the AI, given the section hashes saved after the last
  * successful read (null = never read).
  */
-export function selectForExtraction(sections: Section[], previous: string[] | null, opts: { force?: boolean } = {}): PageSelection {
-  const all = sections.map(s => s.hash)
+export function selectForExtraction(allSections: Section[], previous: string[] | null, opts: { force?: boolean; skipKeys?: string[] } = {}): PageSelection {
+  const all = allSections.map(s => s.hash)
+  // Sections that are only a listing Townstir already rejected from this source
+  // (app/lib/skipTitles.ts) are never sent: counted as seen, no AI cost.
+  const sections = opts.skipKeys?.length ? allSections.filter(s => !isSkippedSection(s.text, opts.skipKeys!)) : allSections
   const seen = new Set(previous || [])
   const changed = sections.map((s, i) => ({ s, i })).filter(({ s }) => !seen.has(s.hash))
   const changedChars = changed.reduce((n, { s }) => n + s.text.length, 0)
   const totalChars = sections.reduce((n, s) => n + s.text.length, 0) || 1
 
   if (opts.force || previous == null || changedChars / totalChars > 0.5) {
-    return { mode: 'full', ...joinSections(sections), changedCount: changed.length }
+    if (!sections.length) return { mode: 'none', text: '', images: [], commitHashes: all, changedCount: changed.length }
+    const joined = joinSections(sections)
+    const sent = new Set(joined.commitHashes)
+    const kept = new Set(sections.map(s => s.hash))
+    // Seen = what was sent plus the skipped listings.
+    return { mode: 'full', ...joined, commitHashes: all.filter(h => sent.has(h) || !kept.has(h)), changedCount: changed.length }
   }
 
   // Changed sections that could hold events, each with the section before it for
@@ -258,8 +255,9 @@ export function selectForExtraction(sections: Section[], previous: string[] | nu
   const joined = joinSections(picked)
   // Seen = everything except changed sections that didn't fit in the request.
   const sent = new Set(joined.commitHashes)
-  const commitHashes = all.filter(h => seen.has(h) || sent.has(h) ||
-    !looksLikeEventText(sections.find(s => s.hash === h)!.text))
+  const kept = new Map(sections.map(s => [s.hash, s]))
+  const commitHashes = all.filter(h => seen.has(h) || sent.has(h) || !kept.has(h) ||
+    !looksLikeEventText(kept.get(h)!.text))
   return { mode: 'changed', text: joined.text, images: joined.images, commitHashes, changedCount: changed.length }
 }
 
