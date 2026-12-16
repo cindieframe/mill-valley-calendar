@@ -28,39 +28,70 @@ export function looksLikeMeeting(title: string): boolean {
 
 export type TownEntry = { name: string; zips: string[] }
 
-/** Every town with its zip codes (towns.zip_codes). Loaded once per import run. */
-export async function loadTownDirectory(): Promise<TownEntry[]> {
-  const { data, error } = await supabase.from('towns').select('name, zip_codes')
-  if (error) {
+/**
+ * A named community that isn't one of Townstir's towns (table `places`): either
+ * counted as a town ("Muir Beach" → Mill Valley, "Greenbrae" → Larkspur) or on its
+ * own (town null: "Stinson Beach", "Bolinas" — held as "Venue is in Stinson Beach").
+ */
+export type Place = { name: string; town: string | null }
+
+/** Towns with their zip codes, plus the nearby-places list. Loaded once per import run. */
+export type TownDirectory = TownEntry[] & { places?: Place[] }
+
+export async function loadTownDirectory(): Promise<TownDirectory> {
+  const [towns, places] = await Promise.all([
+    supabase.from('towns').select('name, zip_codes'),
+    supabase.from('places').select('name, town'),
+  ])
+  let directory: TownDirectory
+  if (towns.error) {
     // zip_codes column not added yet → names only.
     const { data: names } = await supabase.from('towns').select('name')
-    return (names || []).map((t: { name: string }) => ({ name: t.name, zips: [] }))
+    directory = (names || []).map((t: { name: string }) => ({ name: t.name, zips: [] }))
+  } else {
+    directory = (towns.data || []).map((t: { name: string; zip_codes: string[] | null }) => ({ name: t.name, zips: t.zip_codes || [] }))
   }
-  return (data || []).map((t: { name: string; zip_codes: string[] | null }) => ({ name: t.name, zips: t.zip_codes || [] }))
+  // No places table yet → towns and zips only.
+  directory.places = places.error ? [] : (places.data || []) as Place[]
+  return directory
 }
 
+const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+
 /**
- * The town an address is in, when it names one of Townstir's towns:
- * "… Larkspur, CA" / "Larkspur, California", or a town's zip code.
- * Only the address/location is read — never the title ("Mill Valley Lumber Yard"
- * holding an event in Larkspur would otherwise look like Mill Valley).
+ * Where an address is, read from the address/location only — never the title
+ * ("Mill Valley Lumber Yard" holding an event in Larkspur would look like Mill Valley).
+ * In order, for each text:
+ *   1. one of Townstir's towns named with the state ("… Larkspur, CA");
+ *   2. a nearby place ("… Muir Beach CA 94965", "Pelican Inn, Muir Beach") → its town,
+ *      or the place alone when it belongs to no town;
+ *   3. a zip code that belongs to exactly one town. Shared zips (94965 = Sausalito,
+ *      Marin City and Muir Beach) only count when no place is named.
  */
-export function townFromAddress(directory: TownEntry[], ...texts: (string | null | undefined)[]): string | null {
+export function locateAddress(directory: TownDirectory, ...texts: (string | null | undefined)[]): { town: string | null; place: string | null } {
+  const towns = [...directory].sort((a, b) => b.name.length - a.name.length)   // "San Rafael" before shorter names
+  const places = [...(directory.places || [])].sort((a, b) => b.name.length - a.name.length)
   for (const raw of texts) {
     const text = (raw || '').trim()
     if (!text) continue
-    // Longest names first, so "San Rafael" wins over a shorter name inside it.
-    for (const t of [...directory].sort((a, b) => b.name.length - a.name.length)) {
-      const name = t.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-      if (new RegExp(`\\b${name}\\b\\s*,?\\s*(?:CA|Calif\\.?|California)\\b`, 'i').test(text)) return t.name
+    for (const t of towns) {
+      if (new RegExp(`\\b${escapeRe(t.name)}\\b\\s*,?\\s*(?:CA|Calif\\.?|California)\\b`, 'i').test(text)) return { town: t.name, place: null }
+    }
+    for (const p of places) {
+      if (new RegExp(`\\b${escapeRe(p.name)}\\b\\s*(?:,?\\s*(?:CA|Calif\\.?|California|9\\d{4})\\b|$)`, 'i').test(text)) return { town: p.town, place: p.name }
     }
     const zip = text.match(/\b(9\d{4})(?:-\d{4})?\b/)?.[1]
     if (zip) {
-      const byZip = directory.find(t => t.zips.includes(zip))
-      if (byZip) return byZip.name
+      const owners = directory.filter(t => t.zips.includes(zip))
+      if (owners.length === 1) return { town: owners[0].name, place: null }
     }
   }
-  return null
+  return { town: null, place: null }
+}
+
+/** The town an address is in, when it names (or its place or zip points to) one of Townstir's towns. */
+export function townFromAddress(directory: TownDirectory, ...texts: (string | null | undefined)[]): string | null {
+  return locateAddress(directory, ...texts).town
 }
 
 export type Decision = { status: 'approved' | 'pending'; town: string; review_reason: string | null }
@@ -74,18 +105,21 @@ export function decideNewEvent(p: {
   location?: string | null
   city?: string | null               // town the AI read for the venue, if any
   town: string                       // the source's town
-  directory: TownEntry[]
+  directory: TownDirectory
   possibleDuplicateOf?: { id: number; title: string } | null
 }): Decision {
   const reasons: string[] = []
   let town = p.town
 
   const city = (p.city || '').trim()
-  const addressTown = townFromAddress(p.directory, p.address, p.location, city ? `${city}, CA` : null)
-  if (addressTown && addressTown !== p.town) {
-    town = addressTown
-    reasons.push(`Moved from ${p.town}: address says ${addressTown}`)
-  } else if (!addressTown && city && city.toLowerCase() !== p.town.toLowerCase()) {
+  const where = locateAddress(p.directory, p.address, p.location, city ? `${city}, CA` : null)
+  if (where.town && where.town !== p.town) {
+    town = where.town
+    reasons.push(`Moved from ${p.town}: address says ${where.place ? `${where.place} (${where.town})` : where.town}`)
+  } else if (!where.town && where.place) {
+    // A place that belongs to no town (Stinson Beach, Bolinas): keep it here, let a person decide.
+    reasons.push(`Venue is in ${where.place}`)
+  } else if (!where.town && city && city.toLowerCase() !== p.town.toLowerCase()) {
     // A town we don't cover (e.g. San Francisco): keep it here but let a person decide.
     reasons.push(`Venue is in ${city}`)
   }
