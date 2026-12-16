@@ -1194,8 +1194,9 @@ async function executeDelete(scope: 'this' | 'all') {
                         {ev.title}
                         {ev.recurrence_id && <span style={{ marginLeft: '8px', background: '#f0fdf4', color: '#1a3d2b', fontSize: '10px', fontWeight: 700, padding: '2px 6px', borderRadius: '999px', border: '1px solid #7EC8A4' }}>🔁 {ev.recurrence || 'recurring'}</span>}
                       </h3>
-                      <div style={{ fontSize: '13px', color: '#6b7280' }}>{ev.date} &nbsp;·&nbsp; {ev.time} &nbsp;·&nbsp; {ev.location}</div>
-                      <div style={{ fontSize: '13px', color: '#6b7280', marginTop: '2px' }}>{ev.organization} &nbsp;·&nbsp; {ev.category}{ev.cost && <>&nbsp;·&nbsp; {ev.cost}</>}</div>
+                      <div style={{ fontSize: '13px', color: '#6b7280' }}>{ev.date} &nbsp;·&nbsp; {ev.time}{ev.location && <> &nbsp;·&nbsp; {ev.location}</>}</div>
+                      {ev.address && ev.address !== ev.location && <div style={{ fontSize: '12px', color: '#9ca3af', marginTop: '1px' }}>{ev.address}</div>}
+                      <div style={{ fontSize: '13px', color: '#6b7280', marginTop: '2px' }}>{ev.organization}{ev.listed_by && <span style={{ color: '#9ca3af' }}> · via {ev.listed_by}</span>} &nbsp;·&nbsp; {ev.category}{ev.cost && <>&nbsp;·&nbsp; {ev.cost}</>}</div>
                       {marinTowns.length > 0 && (
                         <div style={{ marginTop: '6px', display: 'flex', alignItems: 'center', gap: '6px' }} onClick={e => e.stopPropagation()}>
                           <span style={{ fontSize: '11px', color: '#9ca3af' }}>Town:</span>

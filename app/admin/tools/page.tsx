@@ -76,6 +76,8 @@ export default function AdminTools() {
       <div style={{ maxWidth: 900, margin: '0 auto', padding: '28px 24px 60px' }}>
         <h1 style={{ fontSize: 24, fontWeight: 600, margin: '0 0 16px' }}>Tools</h1>
 
+        <CleanPlacesTool box={box} />
+
         <div style={box}>
           <h2 style={{ fontSize: 17, fontWeight: 600, margin: '0 0 6px' }}>Re-check categories and tags</h2>
           <p style={{ fontSize: 14, color: '#4b5563', lineHeight: 1.6, margin: '0 0 14px' }}>
@@ -119,5 +121,106 @@ export default function AdminTools() {
         )}
       </div>
     </div>
+  )
+}
+
+// ── Clean up venues and hosts (Dec 16) ───────────────────────────────────────
+// Venue name vs. address for stored events, and the real host for events an
+// aggregator (chamber, city calendar) listed. /api/admin/clean-places, in batches.
+
+type PlaceChange = {
+  id: number; title: string
+  before: { location: string; address: string; organization: string }
+  after: { location: string; address: string; organization: string; listedBy: string | null }
+}
+
+function CleanPlacesTool({ box }: { box: React.CSSProperties }) {
+  const [running, setRunning] = useState<'' | 'preview' | 'apply'>('')
+  const [finished, setFinished] = useState<'' | 'preview' | 'apply'>('')
+  const [counts, setCounts] = useState({ checked: 0, changed: 0, skipped: 0 })
+  const [changes, setChanges] = useState<PlaceChange[]>([])
+  const [error, setError] = useState('')
+  const stopRef = useRef(false)
+
+  async function run(apply: boolean) {
+    if (apply && !confirm('Save the venue, address and host changes for upcoming events? Events a person submitted are not changed.')) return
+    setRunning(apply ? 'apply' : 'preview'); setFinished(''); setError('')
+    setCounts({ checked: 0, changed: 0, skipped: 0 }); setChanges([]); stopRef.current = false
+    let afterId = 0
+    const sum = { checked: 0, changed: 0, skipped: 0 }
+    try {
+      while (!stopRef.current) {
+        const res = await authFetch('/api/admin/clean-places', { method: 'POST', body: JSON.stringify({ afterId, apply }) })
+        const data = await res.json()
+        if (!res.ok) { setError(data.error || 'Something went wrong.'); break }
+        sum.checked += data.checked; sum.changed += data.changed; sum.skipped += data.skipped
+        setCounts({ ...sum })
+        setChanges(prev => [...prev, ...data.changes])
+        if (data.done) { setFinished(apply ? 'apply' : 'preview'); break }
+        afterId = data.lastId
+      }
+    } catch {
+      setError('Lost connection. Run it again; already-fixed events will show no change.')
+    }
+    setRunning('')
+  }
+
+  const btn = (primary: boolean): React.CSSProperties => ({
+    padding: '10px 18px', borderRadius: '8px', fontSize: '14px', fontWeight: 600, cursor: running ? 'not-allowed' : 'pointer',
+    border: primary ? 'none' : '1px solid #d0d6db', background: primary ? '#1a3d2b' : '#fff', color: primary ? '#fff' : '#1a2530',
+    opacity: running ? 0.6 : 1,
+  })
+  const doing = finished === 'apply' || running === 'apply' ? 'changed' : 'would change'
+  const show = (s: string) => s || '—'
+
+  return (
+    <>
+      <div style={box}>
+        <h2 style={{ fontSize: 17, fontWeight: 600, margin: '0 0 6px' }}>Clean up venues and hosts</h2>
+        <p style={{ fontSize: 14, color: '#4b5563', lineHeight: 1.6, margin: '0 0 14px' }}>
+          For upcoming events: splits the venue name from the street address (“Northgate Library” · “5800 Northgate Drive, San Rafael, CA 94903”),
+          and credits events that a chamber or city calendar listed to the business or group that puts them on (“Pelican Inn · via Mill Valley Chamber”).
+          Events a person submitted are skipped. Finding hosts uses a little AI — a few cents in all.
+          Click <strong>Preview</strong> first: it shows what would change and saves nothing.
+        </p>
+        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+          <button disabled={!!running} onClick={() => run(false)} style={btn(false)}>{running === 'preview' ? 'Previewing…' : 'Preview'}</button>
+          <button disabled={!!running} onClick={() => run(true)} style={btn(true)}>{running === 'apply' ? 'Saving…' : 'Apply changes'}</button>
+          {running && <button onClick={() => { stopRef.current = true }} style={btn(false)}>Stop</button>}
+        </div>
+        {(running || finished || counts.checked > 0) && (
+          <div style={{ marginTop: 16, fontSize: 14, color: '#1a2530' }}>
+            Checked <strong>{counts.checked}</strong> · {doing} <strong>{counts.changed}</strong> · skipped (submitted by a person) {counts.skipped}
+            {finished === 'preview' && <div style={{ marginTop: 6, color: '#3a7d44' }}>Preview finished. Nothing was saved. Look over the list, then click Apply changes.</div>}
+            {finished === 'apply' && <div style={{ marginTop: 6, color: '#3a7d44' }}>Done. Changes saved.</div>}
+          </div>
+        )}
+        {error && <div style={{ marginTop: 12, color: '#b91c1c', fontSize: 14 }}>{error}</div>}
+      </div>
+      {changes.length > 0 && (
+        <div style={box}>
+          <div style={{ fontSize: 13, color: '#6b7280', marginBottom: 10 }}>{changes.length} events {doing}:</div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            {changes.map(c => (
+              <div key={c.id} style={{ fontSize: 13, borderBottom: '1px solid #f0f1f3', paddingBottom: 8 }}>
+                <a href={`/event/${c.id}`} target="_blank" rel="noopener noreferrer" style={{ fontWeight: 600, color: '#1a2530' }}>{c.title}</a>
+                {(c.before.location !== c.after.location || c.before.address !== c.after.address) && (
+                  <div style={{ color: '#6b7280', marginTop: 2 }}>
+                    Venue: {show(c.before.location)} → <strong style={{ color: '#1a2530' }}>{show(c.after.location)}</strong>
+                    <br />Address: {show(c.before.address)} → <strong style={{ color: '#1a2530' }}>{show(c.after.address)}</strong>
+                  </div>
+                )}
+                {c.before.organization !== c.after.organization && (
+                  <div style={{ color: '#6b7280', marginTop: 2 }}>
+                    Presented by: {show(c.before.organization)} → <strong style={{ color: '#1a2530' }}>{c.after.organization}</strong>
+                    {c.after.listedBy && <> · via {c.after.listedBy}</>}
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+    </>
   )
 }

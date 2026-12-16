@@ -13,6 +13,8 @@ import { todayPT } from './dates'
 import { fetchEventDetails, needsDescription } from './eventDetails'
 import { ensureSource, createMatcher, changesFromSource, readCancellation, markSourceChecked, type Snapshot } from './eventMatch'
 import { decideNewEvent, isSourceTrusted, loadTownDirectory } from './approval'
+import { splitVenue } from './eventPlace'
+import { resolveHost, icalOrganizer } from './eventHost'
 
 
 // Returns the UTC offset in ms for America/Los_Angeles at a given UTC date
@@ -163,7 +165,7 @@ export function parseICal(text: string) {
 
     if (dateStr < todayPT()) continue
 
-    events.push({ summary: cancel.title, cancelled: cancel.cancelled, description, legacyDescription, rawDescription: get('DESCRIPTION').slice(0, 300), location, dateStr, timeStr, endTimeStr, url, image, uid })
+    events.push({ summary: cancel.title, cancelled: cancel.cancelled, description, legacyDescription, rawDescription: get('DESCRIPTION').slice(0, 300), location, organizer: icalOrganizer(unfoldedBlock), dateStr, timeStr, endTimeStr, url, image, uid })
   }
 
   events.sort((a, b) => new Date(a.dateStr).getTime() - new Date(b.dateStr).getTime())
@@ -433,7 +435,14 @@ export async function importFeed(params: { feedUrl: string; organization: string
     let autoApproved = 0
     let held = 0
     // Approval rules (app/lib/approval.ts): trusted source + no checks tripped → approved.
-    const [trusted, directory] = await Promise.all([isSourceTrusted(sourceId), loadTownDirectory()])
+    const [trusted, directory, isAggregator] = await Promise.all([
+      isSourceTrusted(sourceId),
+      loadTownDirectory(),
+      // A source that lists other organizations' events (chamber, city calendar):
+      // each new event is credited to its real host (app/lib/eventHost.ts).
+      sourceId == null ? false : supabase.from('sources').select('is_aggregator').eq('id', sourceId).maybeSingle()
+        .then(r => r.data?.is_aggregator === true),
+    ])
     // Everything matching needs, loaded once (not per event).
     const matcher = await createMatcher({
       sourceId, town, dates: events.map((e: any) => e.dateStr), uids: events.map((e: any) => e.uid),
@@ -453,7 +462,9 @@ export async function importFeed(params: { feedUrl: string; organization: string
         // inserted again as a new rejected copy on every sync.
         if (matcher.isRejectedUid(ev.uid)) { skipped++; continue }
 
-        const current = matcher.match({ externalUid: ev.uid || null, title, date: ev.dateStr, time: ev.timeStr })
+        // Venue name and street address, split and tidied (app/lib/eventPlace.ts).
+        const place = splitVenue(ev.location, ev.address)
+        const current = matcher.match({ externalUid: ev.uid || null, title, date: ev.dateStr, time: ev.timeStr, ...place })
 
         if (current) {
           const update: Record<string, unknown> = {}
@@ -536,8 +547,8 @@ export async function importFeed(params: { feedUrl: string; organization: string
             date: ev.dateStr,
             time: ev.timeStr,
             end_time: ev.endTimeStr || null,
-            location: ev.location || displayName,
-            address: ev.address ?? ev.location ?? '',
+            location: place.location,
+            address: place.address,
             organization: displayName,
             category: 'gov',
             tags: '',
@@ -553,17 +564,23 @@ export async function importFeed(params: { feedUrl: string; organization: string
           continue
         }
 
+        // Aggregators: credit the real host; the feed's org is kept as listed_by.
+        const host = isAggregator
+          ? await resolveHost({ title, description: ev.description, ...place, organizer: ev.organizer, listedBy: displayName, sourceId })
+          : null
+        const organization = host || displayName
+
         const { categories, tags } = await categorizeEvent({
           title,
           description: ev.description,
-          organization: displayName,
-          location: ev.location,
+          organization,
+          location: place.location || place.address,
           town,
         })
 
         const decision = decideNewEvent({
-          trusted, title, time: ev.timeStr, address: ev.address, location: ev.location, town, directory,
-          possibleDuplicateOf: matcher.likelyDuplicate({ title, date: ev.dateStr, time: ev.timeStr }),
+          trusted, title, time: ev.timeStr, address: place.address, location: place.location, town, directory,
+          possibleDuplicateOf: matcher.likelyDuplicate({ title, date: ev.dateStr, time: ev.timeStr, ...place }),
         })
 
         const { data: inserted, error } = await supabase.from('events').insert([
@@ -572,9 +589,12 @@ export async function importFeed(params: { feedUrl: string; organization: string
             date: ev.dateStr,
             time: ev.timeStr,
             end_time: ev.endTimeStr || null,
-            location: ev.location || displayName,
-            address: ev.address ?? ev.location ?? '',
-            organization: displayName,
+            location: place.location,
+            address: place.address,
+            organization,
+            listed_by: host ? displayName : null,
+            is_aggregator: isAggregator,
+            extracted_organizer: host,
             category: categories,
             tags,
             description: ev.description || '',

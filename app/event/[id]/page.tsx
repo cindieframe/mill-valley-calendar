@@ -86,7 +86,7 @@ export default async function EventPage({ params }: Params) {
   // "Last verified": when the organizer's own calendar last listed it (feed events),
   // otherwise when it was posted to Townstir.
   const verifiedNote = ev.last_verified_at
-    ? `Checked against ${ev.organization || 'the organizer'}’s calendar on ${shortDatePT(ev.last_verified_at)}.`
+    ? `Checked against ${ev.listed_by || ev.organization || 'the organizer'}’s calendar on ${shortDatePT(ev.last_verified_at)}.`
     : ev.created_at ? `Posted to Townstir on ${shortDatePT(ev.created_at)}.` : ''
   const placeLabel = ev.town ? `${townName}, CA` : 'Marin County, CA'
 
@@ -137,7 +137,11 @@ export default async function EventPage({ params }: Params) {
 
         {ev.organization && (
           <p className={s.byline}>
-            {ev.is_aggregator ? (
+            {ev.listed_by ? (
+              // Put on by the host, listed by an aggregator (chamber, city calendar).
+              <>Presented by <Link className={s.org} href={`/org/${orgSlug}`}>{ev.organization}</Link> · via {ev.listed_by}</>
+            ) : ev.is_aggregator ? (
+              // Older aggregator events (before Dec 16): host kept separately.
               <>
                 {ev.extracted_organizer && (
                   <><Link className={s.org} href={`/org/${encodeURIComponent(ev.extracted_organizer.toLowerCase().replace(/ /g, '-'))}`}>{ev.extracted_organizer}</Link>{' · '}</>
@@ -153,9 +157,9 @@ export default async function EventPage({ params }: Params) {
 
         <dl className={s.facts}>
           <div className={s.fact}><dt className={s.factLabel}>When</dt><dd>{longDate(ev.date)}<span className={s.factSub}>{time}</span></dd></div>
-          {ev.location && (
+          {(ev.location || ev.address) && (
             <div className={s.fact}><dt className={s.factLabel}>Where</dt>
-              <dd>{ev.location}{ev.address && ev.address !== ev.location && <span className={s.factSub}>{ev.address}</span>}</dd></div>
+              <dd>{ev.location || ev.address}{ev.location && ev.address && ev.address !== ev.location && <span className={s.factSub}>{ev.address}</span>}</dd></div>
           )}
           <div className={s.fact}><dt className={s.factLabel}>Cost</dt>
             <dd>{cost ? <span className={free ? s.free : undefined}>{cost}</span>
@@ -188,7 +192,7 @@ export default async function EventPage({ params }: Params) {
             {sourceUrl && (
               <>
                 <a className={site.link} href={sourceUrl} target="_blank" rel="noopener noreferrer">
-                  See the original listing{ev.organization ? ` from ${ev.organization}` : ''} →
+                  See the original listing{(ev.listed_by || ev.organization) ? ` from ${ev.listed_by || ev.organization}` : ''} →
                 </a>
                 <div className={s.sourceNote}>Check there for the final time, price and registration.</div>
               </>

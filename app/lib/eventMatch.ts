@@ -1,5 +1,6 @@
 import { supabaseAdmin as supabase } from './supabaseAdmin'
 import { titleSimilarity, sameTitle, sameTime, looksLikeSameEvent } from './titleMatch'
+import { differentPlaces } from './eventPlace'
 export { titleWords, titleSimilarity } from './titleMatch'
 
 // Shared by every importer (iCal / Squarespace feeds, AI page reading, email):
@@ -34,11 +35,13 @@ export type ExistingEvent = {
   ical_uid: string | null
   feed_id: number | null
   status_before_removal: string | null
+  location?: string | null        // where — two events at clearly different places are never the same
+  address?: string | null
   snapshot: Snapshot | null       // what THIS source said last time (null = not linked yet)
   matchedBy: 'source id' | 'same source' | 'other source'
 }
 
-const EVENT_FIELDS = 'id, title, date, time, end_time, description, status, cancelled_at, ical_uid, feed_id, status_before_removal'
+const EVENT_FIELDS = 'id, title, date, time, end_time, description, status, cancelled_at, ical_uid, feed_id, status_before_removal, location, address'
 
 // ── Sources ──────────────────────────────────────────────────────────────────
 
@@ -148,7 +151,7 @@ export function readCancellation(title: string, description?: string | null, sta
  * everything matching needs in a few queries up front and matches in memory.
  * findExistingEvent() is the one-off version for small imports.
  */
-type MatchQuery = { externalUid?: string | null; title: string; date: string; time?: string | null }
+type MatchQuery = { externalUid?: string | null; title: string; date: string; time?: string | null; location?: string | null; address?: string | null }
 type Row = Omit<ExistingEvent, 'snapshot' | 'matchedBy'>
 type LinkInfo = { snapshot: Snapshot | null; uid: string | null }
 
@@ -181,7 +184,8 @@ export class MatchIndex {
 
     const candidates = this.byDate.get(p.date) || []
     if (!candidates.length) return null
-    const timesConflict = (c: Row) => !!(c.time && p.time) && !sameTime(c.time, p.time)
+    // Different times, or clearly different places, are never the same event.
+    const timesConflict = (c: Row) => (!!(c.time && p.time) && !sameTime(c.time, p.time)) || differentPlaces(c, p)
     // Different ids from the source normally mean different events — except an
     // identical listing (same title words, date AND time): sources such as LibCal
     // list one session twice under two ids when it's in two of their calendars.
@@ -206,7 +210,7 @@ export class MatchIndex {
 
   /** Not the same event for sure, but close enough to hold a new one for a look. */
   likelyDuplicate(p: MatchQuery): Row | null {
-    return (this.byDate.get(p.date) || []).find(c => looksLikeSameEvent(c, { title: p.title, time: p.time })) || null
+    return (this.byDate.get(p.date) || []).find(c => looksLikeSameEvent(c, { title: p.title, time: p.time, location: p.location, address: p.address })) || null
   }
 }
 

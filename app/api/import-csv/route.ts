@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { splitVenue } from '../../lib/eventPlace'
 import { supabaseAdmin as supabase } from '../../lib/supabaseAdmin'
 import { requireOrgOrAdmin, canManageTown, forbiddenTown } from '../../lib/adminAuth'
 import { resolveTown } from '../../lib/towns'
@@ -135,8 +136,8 @@ export async function POST(request: NextRequest) {
         date,
         time: parseTime(row.time) || '',
         end_time: parseTime(row.end_time) || '',
-        location: row.location || '',
-        address: row.address || '',
+        // Venue name and street address, split and tidied (app/lib/eventPlace.ts).
+        ...splitVenue(row.location, row.address),
         organization,
         category: categories,
         tags,

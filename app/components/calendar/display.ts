@@ -135,9 +135,29 @@ const sameName = (a: string, b: string) => a.toLowerCase().replace(/[^a-z0-9]/g,
  */
 export function shortPlace(ev: CalEvent): string {
   const name = (ev.location || '').split(',')[0].trim()
-  if (!name) return ''
+  // No venue name, just an address: show the place it names when that isn't this
+  // town ("10 Pacific Way Muir Beach CA 94965" on Mill Valley's calendar → "Muir Beach").
+  if (!name) return placeFromAddress(ev.address, ev.town)
   if (ev.organization && sameName(name, ev.organization)) return ''
   return name
+}
+
+const STREET_WORD = /^(st|street|ave|avenue|blvd|rd|road|dr|drive|way|ln|lane|ct|court|pl|hwy|highway|pkwy|ter|cir)\.?$/i
+
+/** The community an address names before ", CA" — "" when it's the event's own town. */
+function placeFromAddress(address: string | null | undefined, town: string | null | undefined): string {
+  const before = (address || '').split(/,?\s+(?:CA|California)\b/i)[0]
+  if (!before || before === address) return ''
+  const words = before.split(/[\s,]+/).filter(Boolean)
+  const out: string[] = []
+  for (let i = words.length - 1; i >= 0 && out.length < 3; i--) {
+    const w = words[i]
+    if (!/^[A-Z][a-z]/.test(w) || STREET_WORD.test(w) || /\d/.test(w)) break
+    out.unshift(w)
+  }
+  const place = out.join(' ')
+  if (!place) return ''
+  return town && sameName(place, town.replace(/-/g, ' ')) ? '' : place
 }
 
 export function mapsUrl(ev: CalEvent): string | null {
@@ -150,4 +170,9 @@ export function mapsUrl(ev: CalEvent): string | null {
 export function townLabel(town: string | null | undefined): string {
   if (!town) return ''
   return town.split('-').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ')
+}
+
+/** "A", "A and B", "A, B and C" */
+export function listOf(names: string[]): string {
+  return names.length <= 1 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`
 }

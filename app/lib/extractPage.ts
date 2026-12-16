@@ -6,6 +6,8 @@ import { importFeed } from './importFeed'
 import { categoryPromptGuide, cleanCategories, cleanTags, finalize, categorizeEvent } from './categorize'
 import { createMatcher, changesFromSource, readCancellation, type Snapshot } from './eventMatch'
 import { decideNewEvent, isSourceTrusted, loadTownDirectory } from './approval'
+import { splitVenue } from './eventPlace'
+import { resolveHost } from './eventHost'
 import { readPage, pageSections, selectForExtraction, savePageState, loadPageHashes } from './pageReader'
 import { logAiUsage } from './aiUsage'
 import { todayPT } from './dates'
@@ -329,8 +331,11 @@ export async function saveExtractedEvents(p: {
       const isCancelled = ev.cancelled === true || cancel.cancelled
       const snapshot: Snapshot = { title, date: ev.date, time: ev.time || null, end_time: null, description: ev.description || null }
 
+      // Venue name and street address, split and tidied (app/lib/eventPlace.ts).
+      const place = splitVenue(ev.location, ev.address)
+
       // Already on Townstir? (this source — even reworded — or another source's identical listing)
-      const existing = matcher.match({ title, date: ev.date, time: ev.time || null })
+      const existing = matcher.match({ title, date: ev.date, time: ev.time || null, ...place })
       if (existing) {
         const change = changesFromSource(existing, { ...snapshot, cancelled: isCancelled }, ['time'])
         if (change.cancelled_at && existing.status === 'pending') Object.assign(change, { status: 'rejected', rejected_note: 'Cancelled by the organizer.' })
@@ -350,8 +355,8 @@ export async function saveExtractedEvents(p: {
           title,
           date: ev.date,
           time: ev.time || null,
-          location: ev.location || organization,
-          address: ev.location || '',
+          location: place.location,
+          address: place.address,
           organization: organization,
           category: 'gov',
           tags: '',
@@ -372,22 +377,30 @@ export async function saveExtractedEvents(p: {
         imageUrl = await fetchOgImage(ev.website)
       }
 
+      // Aggregators: credit the real host (the AI reader names it; WordPress gives its
+      // organizer); the aggregator is kept as listed_by.
+      const host = isAggregator
+        ? await resolveHost({ title, description: ev.description, ...place, organizer: ev.extracted_organizer || ev.organizer, listedBy: organization, sourceId })
+        : null
+      const eventOrg = host || organization
+
       // AI-read events come with categories; WordPress / page-data events don't (small Haiku call).
       const tagged = ev.category == null
-        ? await categorizeEvent({ title, description: ev.description || '', organization, location: ev.location || '', town })
+        ? await categorizeEvent({ title, description: ev.description || '', organization: eventOrg, location: place.location || place.address, town })
         : finalize(cleanCategories(ev.category), cleanTags(ev.tags), `${title} ${ev.description || ''}`, title)
       const decision = decideNewEvent({
-        trusted, title, time: ev.time || null, address: ev.location, location: ev.location, city: ev.city, town, directory,
-        possibleDuplicateOf: matcher.likelyDuplicate({ title, date: ev.date, time: ev.time || null }),
+        trusted, title, time: ev.time || null, address: place.address, location: place.location, city: ev.city, town, directory,
+        possibleDuplicateOf: matcher.likelyDuplicate({ title, date: ev.date, time: ev.time || null, ...place }),
       })
 
       const { data: inserted, error } = await supabase.from('events').insert([{
         title,
         date: ev.date,
         time: ev.time || null,
-        location: ev.location || organization,
-        address: withCity(ev.location, ev.city),
-        organization: organization,
+        location: place.location,
+        address: withCity(place.address, ev.city, place.location),
+        organization: eventOrg,
+        listed_by: host ? organization : null,
         category: tagged.categories,
         tags: tagged.tags,
         description: ev.description || '',
@@ -397,7 +410,7 @@ export async function saveExtractedEvents(p: {
         status: decision.status,
         review_reason: decision.review_reason,
         is_aggregator: isAggregator,
-        extracted_organizer: isAggregator ? (ev.extracted_organizer || null) : null,
+        extracted_organizer: host,
         town: decision.town,
       }]).select('id').single()
 
@@ -463,9 +476,15 @@ export function parseEventsJson(raw: string): { events: any[]; errors: string[];
 }
 
 /** "Marin Center" + "San Rafael" → "Marin Center, San Rafael, CA" (skips the city if the venue text already has it). */
-function withCity(location: string | null | undefined, city: string | null | undefined): string {
-  const loc = (location || '').trim()
+/**
+ * The address to store: the street address, with the town the AI read added when
+ * the address doesn't already name it. With no street address, just "Town, CA"
+ * (unless the venue name already says the town).
+ */
+function withCity(address: string, city: string | null | undefined, venue = ''): string {
+  const addr = (address || '').trim()
   const c = (city || '').trim()
-  if (!c || loc.toLowerCase().includes(c.toLowerCase())) return loc
-  return loc ? `${loc}, ${c}, CA` : `${c}, CA`
+  if (!c) return addr
+  if (addr) return addr.toLowerCase().includes(c.toLowerCase()) ? addr : `${addr}, ${c}, CA`
+  return venue.toLowerCase().includes(c.toLowerCase()) ? '' : `${c}, CA`
 }

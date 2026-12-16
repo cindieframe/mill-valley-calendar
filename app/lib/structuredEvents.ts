@@ -24,6 +24,7 @@ export type StructuredEvent = {
   image_url: string | null
   cost: string | null
   cancelled: boolean
+  organizer?: string | null   // who puts it on, when the data says (used for aggregator sources)
 }
 
 const MAX_TRIBE_PAGES = 6       // 50 per page → up to 300 upcoming events
@@ -171,6 +172,7 @@ function tribeEvent(raw: Record<string, any>): StructuredEvent | null {
     image_url: raw.image && typeof raw.image === 'object' ? (raw.image.url || null) : null,
     cost: cost && /^(0|\$0(\.00)?|free)$/i.test(cost) ? 'Free' : cost,
     cancelled: /cancel/i.test(String(raw.status || '')),
+    organizer: Array.isArray(raw.organizer) && raw.organizer[0]?.organizer ? decode(String(raw.organizer[0].organizer)) : null,
   }
 }
 
@@ -205,6 +207,7 @@ export function readJsonLd(html: string, pageUrl: string): StructuredEvent[] {
       image_url: imageOf(raw.image),
       cost: costFromOffers(raw.offers),
       cancelled: /Cancelled|Postponed/i.test(status),
+      organizer: typeof raw.organizer?.name === 'string' ? decode(raw.organizer.name) : null,
     })
   }
   return out

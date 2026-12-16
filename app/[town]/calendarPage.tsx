@@ -10,7 +10,8 @@
 import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import CalendarV2, { type View } from '../components/calendar/CalendarV2'
-import { getActiveTowns, getAllPlaceSlugs, getCalendarEvents, getPlace } from '../lib/calendarData'
+import { getActiveTowns, getAllPlaceSlugs, getCalendarEvents, getIncludes, getPlace } from '../lib/calendarData'
+import { listOf } from '../components/calendar/display'
 import { addDays, dayOfWeek, noonDate, todayPT } from '../lib/dates'
 
 const SITE = 'https://www.townstir.com'
@@ -54,6 +55,10 @@ export async function calendarMetadata(slug: string, view: 'all' | 'today' | 'we
     title = `Things to do in ${name} — community events calendar`
     description = `Every upcoming event in ${name} in one place: concerts, talks, classes, kids' activities, library events and more, gathered from local organizations and updated daily.`
   }
+
+  // Nearby places this town's calendar covers, so "Strawberry events" finds Mill Valley.
+  const includes = place.isCounty ? [] : (await getIncludes()).get(name) || []
+  if (includes.length) description += ` Includes ${listOf(includes)}.`
 
   const url = `${SITE}/${place.slug}${PATHS[view]}`
   return {

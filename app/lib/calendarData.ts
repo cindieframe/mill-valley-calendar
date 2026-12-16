@@ -27,7 +27,7 @@ const CAL_COLUMNS = 'id, title, date, time, end_time, location, address, organiz
 /** Supabase returns at most 1000 rows per request; page through larger results. */
 const PAGE = 1000
 
-export type Town = { slug: string; name: string; county?: string | null }
+export type Town = { slug: string; name: string; county?: string | null; includes?: string[] }   // includes: nearby places shown with this town (table places)
 export type CalendarPlace = { slug: string; name: string; isCounty: boolean; towns: Town[] }
 
 /** County-wide pages. Only Marin so far (keep in sync with TownMenu COUNTY_PAGES). */
@@ -37,10 +37,32 @@ const COUNTIES: Record<string, { name: string; county: string }> = {
 
 /** Active towns for the "Change town" menu. */
 export async function getActiveTowns(): Promise<Town[]> {
-  const { data, error } = await supabase.from('towns').select('slug, name, county').eq('active', true).order('name')
+  const [{ data, error }, includes] = await Promise.all([
+    supabase.from('towns').select('slug, name, county').eq('active', true).order('name'),
+    getIncludes(),
+  ])
   if (error) throw new Error(`towns: ${error.message}`)
-  return (data || []) as Town[]
+  return ((data || []) as Town[]).map(t => ({ ...t, includes: includes.get(t.name) || [] }))
 }
+
+/**
+ * Nearby places shown with each town ("Mill Valley" → Tam Valley, Homestead Valley,
+ * Strawberry, Almonte, Muir Beach) — table places, migration 2026-12-15. Empty if the
+ * table isn't there yet; never breaks the calendar.
+ */
+export async function getIncludes(): Promise<Map<string, string[]>> {
+  const { data, error } = await supabase.from('places').select('name, town').not('town', 'is', null).order('name')
+  const out = new Map<string, string[]>()
+  if (error) return out
+  for (const p of (data || []) as { name: string; town: string }[]) {
+    // "Tam Valley" and "Tamalpais Valley" are one place written two ways: show the short one.
+    if (p.name === 'Tamalpais Valley') continue
+    if (p.name === 'Point Reyes') continue
+    out.set(p.town, [...(out.get(p.town) || []), p.name])
+  }
+  return out
+}
+
 
 /**
  * The town (or county) a calendar URL is for, or null if there is no such

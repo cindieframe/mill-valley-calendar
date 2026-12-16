@@ -1,5 +1,6 @@
 // Title and time comparison shared by the importers (app/lib/eventMatch.ts) and
 // the Moderation Queue's duplicate notes. Pure functions — safe in the browser.
+import { differentPlaces } from './eventPlace'
 
 const CANCEL_ANYWHERE = /\b(?:cancell?ed|canceled|postponed)\b/i
 const MONTHS = /\b(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\b/g
@@ -36,8 +37,15 @@ export function sameTime(a: string | null | undefined, b: string | null | undefi
 }
 
 
-/** Same event? Same date assumed. Different times are never the same event. */
-export function looksLikeSameEvent(a: { title: string; time?: string | null }, b: { title: string; time?: string | null }, threshold = 0.6): boolean {
+type Comparable = { title: string; time?: string | null; location?: string | null; address?: string | null }
+
+/**
+ * Same event? Same date assumed. Different times are never the same event, and
+ * neither are events at clearly different places ("New Year's Day Brunch" at Piatti
+ * vs. at the Pelican Inn).
+ */
+export function looksLikeSameEvent(a: Comparable, b: Comparable, threshold = 0.6): boolean {
   if (a.time && b.time && !sameTime(a.time, b.time)) return false
+  if (differentPlaces(a, b)) return false
   return titleSimilarity(a.title, b.title) >= threshold
 }

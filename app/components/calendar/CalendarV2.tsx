@@ -24,7 +24,7 @@ import PickDates from './PickDates'
 import TownMenu from './TownMenu'
 import TownArt, { hasTownArt } from './TownArt'
 import type { Town } from '../../lib/calendarData'
-import { type CalEvent, dayHeading, daysAhead, hasEnded, hasMusic, isFree, isForKids, normalizeCat, rangeLabel } from './display'
+import { type CalEvent, dayHeading, daysAhead, hasEnded, hasMusic, isFree, isForKids, listOf, normalizeCat, rangeLabel } from './display'
 import s from './calendar.module.css'
 
 export type View = 'all' | 'today' | 'weekend' | 'pick'
@@ -338,6 +338,8 @@ export default function CalendarV2({ townSlug, townName, isCounty, events, towns
   const optClass = (on: boolean) => `${s.opt} ${on ? s.optOn : ''}`
   // County of this page's town (for the masthead drawing); a county page is its own county.
   const townCounty = isCounty ? townSlug : towns.find(tw => tw.slug === townSlug)?.county ?? null
+  // Nearby places shown with this town ("Includes Tam Valley, … and Muir Beach").
+  const townIncludes = isCounty ? [] : towns.find(tw => tw.slug === townSlug)?.includes ?? []
 
   return (
     <div className={s.page}>
@@ -358,6 +360,7 @@ export default function CalendarV2({ townSlug, townName, isCounty, events, towns
             </div>
             </div>
           </div>
+          {townIncludes.length > 0 && <p className={s.includes}>Includes {listOf(townIncludes)}</p>}
 
           <form className={s.search} role="search" onSubmit={e => { e.preventDefault(); runSearch() }}>
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#5E5A50" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></svg>

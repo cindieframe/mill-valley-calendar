@@ -3,12 +3,14 @@
 // "Change town" menu: a floating list, not a grid, so it scales as Townstir adds towns.
 // - Up to SEARCH_AT towns: one alphabetical list, the county-wide option first.
 // - More than that: a "Type a town" box appears and towns are grouped by county.
+// Each town shows the nearby places it includes in small type, and the search
+// finds a town by them ("Muir Beach" → Mill Valley).
 // Closes on Escape, outside click, or picking a town.
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import s from './calendar.module.css'
 
-export type MenuTown = { slug: string; name: string; county?: string | null }
+export type MenuTown = { slug: string; name: string; county?: string | null; includes?: string[] }   // includes: nearby places (Muir Beach → Mill Valley)
 
 const SEARCH_AT = 12
 
@@ -44,7 +46,8 @@ export default function TownMenu({ towns, current, onPick, onClose }: {
   // Group by county (alphabetical), towns alphabetical within each.
   const groups = useMemo(() => {
     const needle = q.trim().toLowerCase()
-    const shown = towns.filter(t => !needle || t.name.toLowerCase().includes(needle))
+    const shown = towns.filter(t => !needle || t.name.toLowerCase().includes(needle) ||
+      (t.includes || []).some(p => p.toLowerCase().includes(needle)))
     const byCounty = new Map<string, MenuTown[]>()
     for (const t of shown) {
       const c = (t.county || '').replace(/\s*county\s*$/i, '').trim() || 'Other'
@@ -56,13 +59,16 @@ export default function TownMenu({ towns, current, onPick, onClose }: {
       .map(([county, list]) => ({ county, list: list.sort((a, b) => a.name.localeCompare(b.name)) }))
   }, [towns, q])
 
-  const item = (slug: string, label: string) => {
+  const item = (slug: string, label: string, includes: string[] = []) => {
     const on = slug === current
     return (
       <li key={slug}>
         <button type="button" className={`${s.townItem} ${on ? s.townItemOn : ''}`}
           aria-current={on ? 'page' : undefined} onClick={() => onPick(slug)}>
-          <span>{label}</span>
+          <span>
+            {label}
+            {includes.length > 0 && <span className={s.townSub}>{includes.join(', ')}</span>}
+          </span>
           {on && <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12l5 5L20 7" /></svg>}
         </button>
       </li>
@@ -78,7 +84,7 @@ export default function TownMenu({ towns, current, onPick, onClose }: {
           <ul className={s.townList}>
             {Object.values(COUNTY_PAGES).map(c => item(c.slug, c.label))}
             <li aria-hidden="true" className={s.townSep} />
-            {all.map(t => item(t.slug, t.name))}
+            {all.map(t => item(t.slug, t.name, t.includes))}
           </ul>
         </div>
       </div>
@@ -104,7 +110,7 @@ export default function TownMenu({ towns, current, onPick, onClose }: {
               <ul className={s.townList}>
                 {showCounty && item(countyPage.slug, countyPage.label)}
                 {showCounty && <li aria-hidden="true" className={s.townSep} />}
-                {g.list.map(t => item(t.slug, t.name))}
+                {g.list.map(t => item(t.slug, t.name, t.includes))}
               </ul>
             </div>
           )
