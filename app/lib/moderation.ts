@@ -43,3 +43,33 @@ const HOLIDAY_NAME_ONLY = /^\s*(?:new year['’]?s(?: day| eve)?|martin luther k
 export function isHolidayNameOnly(title: string): boolean {
   return HOLIDAY_NAME_ONLY.test(title || '')
 }
+
+// ── Special public events only (Cindie, Dec 16) ──────────────────────────────
+// Townstir lists special public events. Ongoing classes people sign up or pay for
+// (recreation and fitness classes, courses, leagues, camps) and regular meetings of
+// clubs and troops (Cub Scouts, Rotary) are rejected on arrival. One-time workshops,
+// free drop-in programs (library storytime, tech help, book clubs) and drop-in kids'
+// sessions stay. The AI that categorizes each event answers this too (no extra call).
+
+export type EventKind = 'event' | 'class' | 'club'
+
+export const NOT_SPECIAL_NOTE = 'Auto-rejected: ongoing class or club meeting — Townstir lists special public events.'
+
+/** Text for AI prompts that classify an event's kind. */
+export function kindPromptGuide(): string {
+  return `KIND — what sort of listing this is (one word):
+- event: a special or one-time public event (performance, talk, festival, market, fundraiser, tour, a one-time workshop anyone can attend), or a free drop-in public program (library storytime, tech help, book club, drop-in kids' art session).
+- class: part of an ongoing class, course or program people sign up or pay for — weekly fitness classes (yoga, Zumba, pilates, boot camp, tai chi), swim or sports lessons, recreation-department class series, multi-week courses, sports leagues and practices, camps.
+- club: a regular meeting of a club, troop or group mainly for its own members (Cub Scouts, Girl Scouts, Rotary, Kiwanis, a club's monthly meeting).
+When unsure, answer event.`
+}
+
+export function cleanKind(value: unknown): EventKind {
+  const v = String(value || '').toLowerCase().trim()
+  return v.startsWith('class') ? 'class' : v.startsWith('club') ? 'club' : 'event'
+}
+
+export function isNotSpecial(kind: EventKind | null | undefined): boolean {
+  return kind === 'class' || kind === 'club'
+}
+

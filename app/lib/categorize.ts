@@ -1,5 +1,6 @@
 import Anthropic from '@anthropic-ai/sdk'
 import { logAiUsage } from './aiUsage'
+import { kindPromptGuide, cleanKind, type EventKind } from './moderation'
 
 // The ONE list of categories and tags every importer uses.
 // Keys match the Post Event form and the calendar filters. When you add or
@@ -119,7 +120,7 @@ export async function categorizeEvent(ev: {
   organization?: string | null
   location?: string | null
   town?: string | null
-}): Promise<{ categories: string; tags: string; ok: boolean }> {
+}): Promise<{ categories: string; tags: string; ok: boolean; kind: EventKind }> {
   const text = `${ev.title} ${ev.description || ''}`
   try {
     const prompt = `You are categorizing a community event for a local events calendar${ev.town ? ` in ${ev.town}, CA` : ''}.
@@ -131,13 +132,16 @@ Description: ${ev.description || 'No description provided'}
 
 ${categoryPromptGuide()}
 
+${kindPromptGuide()}
+
 Respond in this exact format:
 CATEGORIES: key1,key2
-TAGS: key1,key2`
+TAGS: key1,key2
+KIND: event`
 
     const response = await anthropic.messages.create({
       model: CATEGORIZE_MODEL,
-      max_tokens: 60,
+      max_tokens: 80,
       messages: [{ role: 'user', content: prompt }],
     })
     await logAiUsage({ purpose: 'categorize', model: CATEGORIZE_MODEL, usage: response.usage })
@@ -146,10 +150,40 @@ TAGS: key1,key2`
     const reply = response.content[0].type === 'text' ? response.content[0].text : ''
     const catMatch = reply.match(/CATEGORIES:\s*([^\n]*)/)
     const tagMatch = reply.match(/TAGS:\s*([^\n]*)/)
-    return { ...finalize(cleanCategories(catMatch?.[1]), cleanTags(tagMatch?.[1]), text, ev.title || ''), ok: true }
+    const kindMatch = reply.match(/KIND:\s*([a-z]+)/i)
+    return { ...finalize(cleanCategories(catMatch?.[1]), cleanTags(tagMatch?.[1]), text, ev.title || ''), ok: true, kind: cleanKind(kindMatch?.[1]) }
   } catch (err) {
     // ok: false lets callers report it instead of failing silently.
     console.error('Categorization failed for:', ev.title, err)
-    return { ...finalize('community', '', text, ev.title || ''), ok: false }
+    return { ...finalize('community', '', text, ev.title || ''), ok: false, kind: 'event' }
+  }
+}
+
+/**
+ * Only the kind question (special event / ongoing class / club meeting), for events
+ * already stored — Admin → Tools → "Remove classes and club meetings". ~$0.0003 each.
+ */
+export async function classifyKind(ev: { title: string; description?: string | null; organization?: string | null; location?: string | null }): Promise<EventKind | null> {
+  try {
+    const response = await anthropic.messages.create({
+      model: CATEGORIZE_MODEL,
+      max_tokens: 10,
+      messages: [{ role: 'user', content: `A local community events calendar lists only special public events.
+
+Event title: ${ev.title}
+Organization: ${ev.organization || 'unknown'}
+Venue: ${ev.location || 'unknown'}
+Description: ${(ev.description || 'No description provided').slice(0, 800)}
+
+${kindPromptGuide()}
+
+Answer with one word: event, class or club.` }],
+    })
+    await logAiUsage({ purpose: 'categorize', model: CATEGORIZE_MODEL, usage: response.usage })
+    const reply = response.content[0].type === 'text' ? response.content[0].text : ''
+    return cleanKind(reply)
+  } catch (err) {
+    console.error('Kind check failed for:', ev.title, err)
+    return null
   }
 }

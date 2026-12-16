@@ -1,6 +1,6 @@
 import Anthropic from '@anthropic-ai/sdk'
 import { supabaseAdmin as supabase } from './supabaseAdmin'
-import { shouldAutoReject, AUTO_REJECT_NOTE } from './moderation'
+import { shouldAutoReject, AUTO_REJECT_NOTE, cleanKind, isNotSpecial, NOT_SPECIAL_NOTE, kindPromptGuide } from './moderation'
 import { findSquarespaceEventList } from './squarespace'
 import { importFeed } from './importFeed'
 import { categoryPromptGuide, cleanCategories, cleanTags, finalize, categorizeEvent } from './categorize'
@@ -255,6 +255,9 @@ Extract every event you can find. For each event return a JSON object.
 Also assign categories and tags to each event.
 ${categoryPromptGuide()}
 
+Also give each event a "kind".
+${kindPromptGuide()}
+
 Return ONLY valid JSON, no markdown, no explanation. Use this exact shape:
 {
 "events": [
@@ -270,7 +273,8 @@ Return ONLY valid JSON, no markdown, no explanation. Use this exact shape:
     "tags": "free,family",
     "image_url": "https://... or null",
     "cost": "e.g. $30 ADV / $35 DOS, or Free, or null if unknown",
-    "cancelled": false,${aggregatorField}
+    "cancelled": false,
+    "kind": "event",${aggregatorField}
   }
 ],
 "errors": ["reason if any events were skipped or uncertain"]
@@ -392,6 +396,10 @@ export async function saveExtractedEvents(p: {
         trusted, title, time: ev.time || null, address: place.address, location: place.location, city: ev.city, town, directory,
         possibleDuplicateOf: matcher.likelyDuplicate({ title, date: ev.date, time: ev.time || null, ...place }),
       })
+      // Special public events only: ongoing classes and club meetings are stored once as
+      // rejected (so later reads match them instead of adding them again).
+      const kind = cleanKind(ev.kind ?? ('kind' in tagged ? tagged.kind : 'event'))
+      const notSpecial = isNotSpecial(kind)
 
       const { data: inserted, error } = await supabase.from('events').insert([{
         title,
@@ -407,14 +415,18 @@ export async function saveExtractedEvents(p: {
         website: ev.website || websiteUrl,
         image_url: imageUrl,
         cost: ev.cost || null,
-        status: decision.status,
-        review_reason: decision.review_reason,
+        status: notSpecial ? 'rejected' : decision.status,
+        review_reason: notSpecial ? null : decision.review_reason,
+        rejected_note: notSpecial ? NOT_SPECIAL_NOTE : null,
         is_aggregator: isAggregator,
         extracted_organizer: host,
         town: decision.town,
       }]).select('id').single()
 
-      if (!error && inserted) {
+      if (!error && inserted && notSpecial) {
+        matcher.record(newRow(inserted.id, 'rejected'), null, snapshot)
+        skipped++
+      } else if (!error && inserted) {
         imported++
         results.push({ title, date: ev.date, time: ev.time, categories: tagged.categories, tags: tagged.tags })
         matcher.record(newRow(inserted.id, decision.status), null, snapshot)

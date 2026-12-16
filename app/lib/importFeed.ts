@@ -1,6 +1,6 @@
 import { fetchSource } from './fetchSource'
 import { supabaseAdmin as supabase } from './supabaseAdmin'
-import { shouldAutoReject, AUTO_REJECT_NOTE } from './moderation'
+import { shouldAutoReject, AUTO_REJECT_NOTE, isNotSpecial, NOT_SPECIAL_NOTE } from './moderation'
 import {
   findSquarespaceEventList,
   isSquarespaceEventList,
@@ -570,7 +570,7 @@ export async function importFeed(params: { feedUrl: string; organization: string
           : null
         const organization = host || displayName
 
-        const { categories, tags } = await categorizeEvent({
+        const { categories, tags, kind } = await categorizeEvent({
           title,
           description: ev.description,
           organization,
@@ -582,6 +582,7 @@ export async function importFeed(params: { feedUrl: string; organization: string
           trusted, title, time: ev.timeStr, address: place.address, location: place.location, town, directory,
           possibleDuplicateOf: matcher.likelyDuplicate({ title, date: ev.dateStr, time: ev.timeStr, ...place }),
         })
+        const notSpecial = isNotSpecial(kind)
 
         const { data: inserted, error } = await supabase.from('events').insert([
           {
@@ -600,15 +601,24 @@ export async function importFeed(params: { feedUrl: string; organization: string
             description: ev.description || '',
             website: ev.url || '',
             image_url: ev.image || null,
-            status: decision.status,
-            review_reason: decision.review_reason,
+            status: notSpecial ? 'rejected' : decision.status,
+            review_reason: notSpecial ? null : decision.review_reason,
+            rejected_note: notSpecial ? NOT_SPECIAL_NOTE : null,
             ical_uid: ev.uid || null,
             town: decision.town,
             feed_id: feedId,
           },
         ]).select('id').single()
 
-        if (!error && inserted) {
+        if (!error && inserted && notSpecial) {
+          // Special public events only: stored once as rejected so later syncs match it.
+          matcher.record({
+            id: inserted.id, title, date: ev.dateStr, time: ev.timeStr || null, end_time: ev.endTimeStr || null,
+            description: ev.description || null, status: 'rejected', cancelled_at: null, ical_uid: ev.uid || null,
+            feed_id: feedId, status_before_removal: null,
+          }, ev.uid, snapshot)
+          skipped++
+        } else if (!error && inserted) {
           imported++
           if (decision.status === 'approved') autoApproved++
           else if (decision.review_reason) held++
