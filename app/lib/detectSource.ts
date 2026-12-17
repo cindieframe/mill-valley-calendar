@@ -52,8 +52,14 @@ export async function detectSource(inputUrl: string, opts: { orgName?: string; t
   try { url = new URL(inputUrl.trim()) } catch { return { ok: false, problem: 'That isn’t a web address.' } }
   if (!/^https?:$/.test(url.protocol)) return { ok: false, problem: 'That isn’t a web address.' }
 
-  const first = await fetchSource(url.href, 15000)
-  if (!first.ok) return { ok: false, problem: `Couldn’t open that page: ${first.problem}.` }
+  let first: { ok: true; text: string } | { ok: false; problem: string } = await fetchSource(url.href, 15000)
+  if (!first.ok) {
+    // Some sites refuse servers but open in a real browser (Book Passage, Dec 17).
+    // The automatic checks read such pages the same way (readPage), so they can be added.
+    const rendered = await readPage(url.href, { preferBrowser: true })
+    if (!rendered.ok) return { ok: false, problem: `Couldn’t open that page: ${first.problem}.` }
+    first = { ok: true, text: rendered.html }
+  }
 
   // A calendar feed pasted directly.
   if (first.text.includes('BEGIN:VCALENDAR')) {
