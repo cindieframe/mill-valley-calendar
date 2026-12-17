@@ -275,7 +275,7 @@ export default function Admin() {
     if (!error) setEvents(await withContactEmails(data || []))
     const { data: approved } = await applyTownFilter(
       // Only upcoming ones can be duplicates of pending events (was every approved event ever).
-      supabase.from('events').select('id, title, date, time, organization, website').eq('status', 'approved')
+      supabase.from('events').select('id, title, date, time, organization, website, location, address').eq('status', 'approved')
         .gte('date', new Date().toLocaleDateString('en-CA', { timeZone: 'America/Los_Angeles' }))
     )
     setApprovedEvents(approved || [])
