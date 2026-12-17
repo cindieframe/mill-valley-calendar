@@ -3,7 +3,7 @@ import { requireSuperAdmin } from '../../../lib/adminAuth'
 import { supabaseAdmin } from '../../../lib/supabaseAdmin'
 import { todayPT } from '../../../lib/dates'
 import { classifyKind } from '../../../lib/categorize'
-import { NOT_SPECIAL_NOTE } from '../../../lib/moderation'
+import { notSpecialNote } from '../../../lib/moderation'
 
 export const maxDuration = 300
 
@@ -47,10 +47,10 @@ export async function POST(request: NextRequest) {
   async function check(ev: Row) {
     if (byPerson.has(ev.id)) { skipped++; return }
     const kind = await classifyKind(ev)
-    if (kind !== 'class' && kind !== 'club') return
+    if (kind !== 'class' && kind !== 'club' && kind !== 'promo') return
     if (apply) {
       const { error: upErr } = await supabaseAdmin.from('events')
-        .update({ status: 'rejected', rejected_note: NOT_SPECIAL_NOTE, review_reason: null }).eq('id', ev.id)
+        .update({ status: 'rejected', rejected_note: notSpecialNote(kind), review_reason: null }).eq('id', ev.id)
       if (upErr) { skipped++; return }
     }
     changes.push({ id: ev.id, title: ev.title, date: ev.date, organization: ev.organization || '', town: ev.town || '', kind })

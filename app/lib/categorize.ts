@@ -177,7 +177,7 @@ Description: ${(ev.description || 'No description provided').slice(0, 800)}
 
 ${kindPromptGuide()}
 
-Answer with one word: event, class or club.` }],
+Answer with one word: event, class, club or promo.` }],
     })
     await logAiUsage({ purpose: 'categorize', model: CATEGORIZE_MODEL, usage: response.usage })
     const reply = response.content[0].type === 'text' ? response.content[0].text : ''

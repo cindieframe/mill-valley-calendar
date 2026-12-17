@@ -2,7 +2,7 @@ import { fetchSource } from './fetchSource'
 import { loadSkipTitles } from './skipTitles'
 import { cleanTitle } from './htmlText'
 import { supabaseAdmin as supabase } from './supabaseAdmin'
-import { shouldAutoReject, AUTO_REJECT_NOTE, isNotSpecial, NOT_SPECIAL_NOTE } from './moderation'
+import { shouldAutoReject, AUTO_REJECT_NOTE, isNotSpecial, notSpecialNote } from './moderation'
 import {
   findSquarespaceEventList,
   isSquarespaceEventList,
@@ -610,7 +610,7 @@ export async function importFeed(params: { feedUrl: string; organization: string
             image_url: ev.image || null,
             status: notSpecial ? 'rejected' : decision.status,
             review_reason: notSpecial ? null : decision.review_reason,
-            rejected_note: notSpecial ? NOT_SPECIAL_NOTE : null,
+            rejected_note: notSpecial ? notSpecialNote(kind) : null,
             ical_uid: ev.uid || null,
             town: decision.town,
             feed_id: feedId,

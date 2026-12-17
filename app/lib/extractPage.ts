@@ -2,7 +2,7 @@ import Anthropic from '@anthropic-ai/sdk'
 import { loadSkipTitles } from './skipTitles'
 import { cleanTitle } from './htmlText'
 import { supabaseAdmin as supabase } from './supabaseAdmin'
-import { shouldAutoReject, AUTO_REJECT_NOTE, cleanKind, isNotSpecial, NOT_SPECIAL_NOTE, kindPromptGuide } from './moderation'
+import { shouldAutoReject, AUTO_REJECT_NOTE, cleanKind, isNotSpecial, notSpecialNote, kindPromptGuide } from './moderation'
 import { findSquarespaceEventList } from './squarespace'
 import { importFeed } from './importFeed'
 import { categoryPromptGuide, cleanCategories, cleanTags, finalize, categorizeEvent } from './categorize'
@@ -427,7 +427,7 @@ export async function saveExtractedEvents(p: {
         cost: ev.cost || null,
         status: notSpecial ? 'rejected' : decision.status,
         review_reason: notSpecial ? null : decision.review_reason,
-        rejected_note: notSpecial ? NOT_SPECIAL_NOTE : null,
+        rejected_note: notSpecial ? notSpecialNote(kind) : null,
         is_aggregator: isAggregator,
         extracted_organizer: host,
         town: decision.town,

@@ -303,7 +303,7 @@ function KindTool({ box }: { box: React.CSSProperties }) {
               <div key={c.id} style={{ fontSize: 13, borderBottom: '1px solid #f0f1f3', paddingBottom: 6 }}>
                 <a href={`/event/${c.id}`} target="_blank" rel="noopener noreferrer" style={{ fontWeight: 600, color: '#1a2530' }}>{c.title}</a>
                 <span style={{ color: '#6b7280' }}> · {c.date} · {c.organization} · {c.town} · </span>
-                <span style={{ color: '#b45309', fontWeight: 600 }}>{c.kind === 'club' ? 'Club meeting' : 'Class'}</span>
+                <span style={{ color: '#b45309', fontWeight: 600 }}>{c.kind === 'club' ? 'Club meeting' : c.kind === 'promo' ? 'Drink special' : 'Class'}</span>
               </div>
             ))}
           </div>

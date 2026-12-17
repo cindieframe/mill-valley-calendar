@@ -54,10 +54,18 @@ export function isHolidayNameOnly(title: string): boolean {
 // clubs and troops (Cub Scouts, Rotary) are rejected on arrival. One-time workshops,
 // free drop-in programs (library storytime, tech help, book clubs) and drop-in kids'
 // sessions stay. The AI that categorizes each event answers this too (no extra call).
+// Dec 17: drink specials, happy hours and other promotions ("$1 off pints every
+// Thursday") aren't events either — kind "promo".
 
-export type EventKind = 'event' | 'class' | 'club'
+export type EventKind = 'event' | 'class' | 'club' | 'promo'
 
 export const NOT_SPECIAL_NOTE = 'Auto-rejected: ongoing class or club meeting — Townstir lists special public events.'
+export const PROMO_NOTE = 'Auto-rejected: drink special or promotion — Townstir lists special public events.'
+
+/** The rejected note for a kind that isn't listed. */
+export function notSpecialNote(kind: EventKind): string {
+  return kind === 'promo' ? PROMO_NOTE : NOT_SPECIAL_NOTE
+}
 
 /** Text for AI prompts that classify an event's kind. */
 export function kindPromptGuide(): string {
@@ -65,15 +73,16 @@ export function kindPromptGuide(): string {
 - event: a special or one-time public event (performance, talk, festival, market, fundraiser, tour, a one-time workshop anyone can attend), or a free drop-in public program (library storytime, tech help, book club, drop-in kids' art session).
 - class: part of an ongoing class, course or program people sign up or pay for — weekly fitness classes (yoga, Zumba, pilates, boot camp, tai chi), swim or sports lessons, recreation-department class series, multi-week courses, sports leagues and practices, camps.
 - club: a regular meeting of a club, troop or group mainly for its own members (Cub Scouts, Girl Scouts, Rotary, Kiwanis, a club's monthly meeting).
+- promo: a drink special, happy hour, discount, sale or "the game is on" night at a bar, brewery, winery or shop — a promotion, not an event. (Live music, trivia, a tasting with a guest winemaker or a comedy night there is an event.)
 When unsure, answer event.`
 }
 
 export function cleanKind(value: unknown): EventKind {
   const v = String(value || '').toLowerCase().trim()
-  return v.startsWith('class') ? 'class' : v.startsWith('club') ? 'club' : 'event'
+  return v.startsWith('class') ? 'class' : v.startsWith('club') ? 'club' : v.startsWith('promo') ? 'promo' : 'event'
 }
 
 export function isNotSpecial(kind: EventKind | null | undefined): boolean {
-  return kind === 'class' || kind === 'club'
+  return kind === 'class' || kind === 'club' || kind === 'promo'
 }
 
