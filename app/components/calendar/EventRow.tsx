@@ -72,15 +72,7 @@ export default function EventRow({ ev, isOpen, showTown, onToggle, onAction }: {
           {ev.cancelled_at ? <span className={s.cancelled}>Cancelled</span> : free && <span className={s.free}>Free</span>}
         </span>
         <span className={s.mid}>
-          <span className={`${s.title} ${ev.cancelled_at ? s.titleCancelled : ''}`}>
-            {ev.oneTime && (
-              <span className={s.oneTime} title="One-time event">
-                <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 2l9 10-9 10-9-10z" /></svg>
-                <span className={s.srOnly}>One-time event: </span>
-              </span>
-            )}
-            {tidyTitle(ev.title)}
-          </span>
+          <span className={`${s.title} ${ev.cancelled_at ? s.titleCancelled : ''}`}>{tidyTitle(ev.title)}</span>
           <span className={s.meta}>
             {showTown && ev.town && <><span className={s.townTag}>{townLabel(ev.town)}</span> <span className={s.sep}>·</span> </>}
             {ev.organization && <span className={s.org}>{ev.organization}</span>}

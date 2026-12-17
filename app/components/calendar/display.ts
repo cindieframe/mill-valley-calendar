@@ -23,39 +23,50 @@ export type CalEvent = {
   tags?: string | null       // comma list, e.g. "free,music"
   cancelled_at?: string | null   // cancelled by the organizer: still listed, labelled, not counted
   cats: string[]             // from events.category (app/events.ts shapeEvents)
-  repeat?: string | null     // "Every Fri": this event comes back on this weekday (markRepeats)
-  oneTime?: boolean          // the only listing of this event: gold diamond (markRepeats)
+  repeat?: string | null     // "Every Fri" / "Monthly": a routine, repeating event (markRepeats)
 }
 
-// ── Weekly vs one-time (Cindie, Dec 17) ──────────────────────────────────────
-// Counted from the upcoming events themselves, so it works for every town and
-// source with nothing to tag. Same event = same organization + same title words.
-//   repeat:  3+ dates on the same weekday → "Every Fri" on those rows (a Tue/Thu
-//            program shows "Every Tue" and "Every Thu").
-//   oneTime: listed exactly once → gold diamond before the title.
-// Two or a few dates on different days (a weekend festival, a two-night show) get neither.
+// ── Repeating events (Cindie, Dec 17) ────────────────────────────────────────
+// Routine programs get a quiet grey label under the time ("Every Fri", "Monthly");
+// anything without one reads as special by contrast. (A gold diamond on one-time
+// events was tried and dropped: sources often list only the next date, so most
+// rows got one.) Free, no AI, works for every town and source:
+//   1. dates: 3+ upcoming dates on the same weekday, same title in the same town —
+//      counting copies still waiting for approval (`extra`) → "Every <day>"
+//   2. words: "monthly", "meets the 3rd Thursday" → "Monthly";
+//      "weekly", "every Friday", "each week", "Lego Saturdays" → "Every <day>"
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
-const sameEventKey = (ev: CalEvent) =>
-  `${(ev.organization || '').toLowerCase().trim()}|${ev.title.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()}`
+type DateOnly = { title: string; date: string; town?: string | null }
+const sameEventKey = (ev: DateOnly) =>
+  `${(ev.town || '').toLowerCase()}|${ev.title.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()}`
 const weekdayOf = (date: string) => new Date(`${date}T12:00:00`).getDay()
 
-export function markRepeats(events: CalEvent[]): CalEvent[] {
+const DAY = '(?:mon|tues|wednes|thurs|fri|satur|sun)day'
+const MONTHLY_WORDS = new RegExp(`\\b(?:monthly|every month|each month|once a month|(?:first|second|third|fourth|last|1st|2nd|3rd|4th) ${DAY}s?(?: of (?:each|every|the) month)?|meets (?:on )?the (?:first|second|third|fourth|last|1st|2nd|3rd|4th)\\b)`, 'i')
+const WEEKLY_WORDS = new RegExp(`\\b(?:weekly|every week|each week|every ${DAY}|${DAY}s (?:at|from)|todos los (?:lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bados|domingos))\\b`, 'i')
+const WEEKLY_TITLE = new RegExp(`\\b${DAY}s\\b|\\bweekly\\b`, 'i')   // "Lego Saturdays", "Weekly Trivia"
+
+export function repeatFromWords(title: string, description?: string | null): 'weekly' | 'monthly' | null {
+  const text = `${title} ${description || ''}`
+  if (MONTHLY_WORDS.test(text)) return 'monthly'
+  if (WEEKLY_TITLE.test(title) || WEEKLY_WORDS.test(description || '')) return 'weekly'
+  return null
+}
+
+export function markRepeats(events: CalEvent[], extra: DateOnly[] = []): CalEvent[] {
   const dates = new Map<string, Set<string>>()
-  for (const ev of events) {
+  for (const ev of [...events, ...extra]) {
     const key = sameEventKey(ev)
     const set = dates.get(key) || new Set<string>()
     set.add(ev.date)
     dates.set(key, set)
   }
   return events.map(ev => {
-    const all = dates.get(sameEventKey(ev))!
     const day = weekdayOf(ev.date)
-    const sameDay = [...all].filter(d => weekdayOf(d) === day).length
-    return {
-      ...ev,
-      repeat: sameDay >= 3 ? `Every ${WEEKDAYS[day]}` : null,
-      oneTime: all.size === 1 && !ev.cancelled_at,
-    }
+    const sameDay = [...dates.get(sameEventKey(ev))!].filter(d => weekdayOf(d) === day).length
+    const words = sameDay >= 3 ? null : repeatFromWords(ev.title, ev.description)
+    const repeat = sameDay >= 3 || words === 'weekly' ? `Every ${WEEKDAYS[day]}` : words === 'monthly' ? 'Monthly' : null
+    return { ...ev, repeat }
   })
 }
 

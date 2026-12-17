@@ -131,7 +131,17 @@ export async function getCalendarEvents(place: CalendarPlace): Promise<{ events:
     rows.push(...((data || []) as unknown as CalEvent[]))
     if (!data || data.length < PAGE) break
   }
-  return { events: markRepeats(shapeEvents(rows)), fetchedAt }
+  // Copies still waiting for approval count when deciding what repeats (Lego Saturdays).
+  const waiting: { title: string; date: string; town: string | null }[] = []
+  for (let from = 0; ; from += PAGE) {
+    const { data, error } = await supabase.from('events').select('title, date, town')
+      .eq('status', 'pending').in('town', names).gte('date', today)
+      .order('id', { ascending: true }).range(from, from + PAGE - 1)
+    if (error) break            // labels only — never fail the page for this
+    waiting.push(...(data || []))
+    if (!data || data.length < PAGE) break
+  }
+  return { events: markRepeats(shapeEvents(rows), waiting), fetchedAt }
 }
 
 /** The next 40 events for the homepage's featured cards (see app/lib/featured.ts). */
