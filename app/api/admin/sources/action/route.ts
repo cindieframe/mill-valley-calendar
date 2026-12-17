@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { STRUCTURED_METHODS } from '../../../../lib/eventMatch'
 import { supabaseAdmin as supabase } from '../../../../lib/supabaseAdmin'
 import { requireAdmin, canManageTown, forbiddenTown } from '../../../../lib/adminAuth'
 import { syncFeed, removeFeed, extractPages, stopAiSource, findSourceOrg, aiSourcePages } from '../../../../lib/sourceActions'
@@ -34,7 +35,7 @@ export async function POST(request: NextRequest) {
 
   const isFeed = source.legacy_feed_id != null
   const isAi = source.method === 'ai_page'
-  const isStructured = ['tribe', 'jsonld', 'revize'].includes(source.method)   // read without AI
+  const isStructured = STRUCTURED_METHODS.includes(source.method)   // read without AI
 
   switch (action) {
     case 'trust':

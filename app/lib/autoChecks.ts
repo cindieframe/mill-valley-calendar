@@ -2,7 +2,7 @@ import Anthropic from '@anthropic-ai/sdk'
 import { loadSkipTitles } from './skipTitles'
 import { supabaseAdmin as supabase } from './supabaseAdmin'
 import { todayPT } from './dates'
-import { markSourceChecked } from './eventMatch'
+import { markSourceChecked, STRUCTURED_METHODS } from './eventMatch'
 import { syncFeed, findSourceOrg, aiSourcePages } from './sourceActions'
 import { readPage, pageSections, selectForExtraction, loadPageState, savePageState } from './pageReader'
 import { buildExtractionPrompt, parseEventsJson, saveExtractedEvents, cutOffNote, EXTRACT_MODEL, EXTRACT_MAX_TOKENS } from './extractPage'
@@ -108,7 +108,7 @@ export async function runChecks(deadline: number): Promise<RunSummary> {
       try {
         if (source.method === 'ai_page') {
           await checkAiSource(source, left, pending, summary)
-        } else if (source.method === 'tribe' || source.method === 'jsonld' || source.method === 'revize') {
+        } else if (STRUCTURED_METHODS.includes(source.method)) {
           const r = await importStructured(source)
           if (r.error) summary.checked.problems.push(`${source.organization}: ${r.error}`)
           summary.checked.feeds++

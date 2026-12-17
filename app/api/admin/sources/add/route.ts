@@ -8,7 +8,7 @@ import { addSource } from '../../../../lib/sourceAdd'
 // Body: { town, organization, method, url, website?, placeId?, isAggregator? }
 export const maxDuration = 300
 
-const METHODS = new Set(['ical', 'tribe', 'squarespace', 'jsonld', 'revize', 'ai_page'])
+const METHODS = new Set(['ical', 'tribe', 'squarespace', 'jsonld', 'revize', 'bibliocommons', 'ai_page'])
 
 export async function POST(request: NextRequest) {
   const auth = await requireAdmin(request)

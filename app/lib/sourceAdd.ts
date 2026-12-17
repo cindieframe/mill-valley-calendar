@@ -1,8 +1,8 @@
 import { supabaseAdmin as supabase } from './supabaseAdmin'
 import { importFeed } from './importFeed'
 import { saveExtractedEvents } from './extractPage'
-import { ensureSource, markSourceChecked } from './eventMatch'
-import { readTribe, readJsonLd, readRevize } from './structuredEvents'
+import { ensureSource, markSourceChecked, STRUCTURED_METHODS } from './eventMatch'
+import { readTribe, readJsonLd, readRevize, readBiblioCommons } from './structuredEvents'
 import { fetchSource } from './fetchSource'
 import { findSourceOrg, stopAiSource } from './sourceActions'
 import { detectSource, methodLabel, type DetectOption } from './detectSource'
@@ -31,6 +31,13 @@ export async function importStructured(source: StructuredSource): Promise<{ impo
     const read = await readTribe(url)
     if (!read.ok) {
       await markSourceChecked(source.id, { newEvents: 0, error: `WordPress events: ${read.problem}` })
+      return { imported: 0, updated: 0, found: 0, error: read.problem }
+    }
+    events = read.events
+  } else if (source.method === 'bibliocommons') {
+    const read = await readBiblioCommons(url)
+    if (!read.ok) {
+      await markSourceChecked(source.id, { newEvents: 0, error: `Library calendar (BiblioCommons): ${read.problem}` })
       return { imported: 0, updated: 0, found: 0, error: read.problem }
     }
     events = read.events
@@ -136,7 +143,7 @@ export async function addSource(p: {
   const sourceId = await ensureSource({ town: p.town, organization, method, urls: [url], isAggregator: p.isAggregator })
   if (sourceId == null) return { ok: false, error: 'Couldn’t save the source.' }
 
-  if (method === 'tribe' || method === 'jsonld' || method === 'revize') {
+  if (STRUCTURED_METHODS.includes(method)) {
     const r = await importStructured({ id: sourceId, town: p.town, organization, is_aggregator: !!p.isAggregator, method, urls: [url] })
     if (r.error) return { ok: false, error: r.error }
     return { ok: true, sourceId, imported: r.imported, message: r.imported ? `Connected — ${r.imported} new events.` : 'Connected — no new events right now. Checked daily.' }

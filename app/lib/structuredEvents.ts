@@ -9,6 +9,7 @@ import ICAL from 'ical.js'
 //   jsonld — schema.org Event data inside the page (<script type="application/ld+json">),
 //            which many ticketing and venue sites publish for search engines.
 //   revize — Revize calendar data (see readRevize below).
+//   bibliocommons — BiblioCommons library event data (see readBiblioCommons below).
 // All return events in the same shape the AI reader produces, so they are saved by
 // saveExtractedEvents (extractPage.ts) with the same matching and approval rules.
 // Server-only.
@@ -25,6 +26,7 @@ export type StructuredEvent = {
   cost: string | null
   cancelled: boolean
   organizer?: string | null   // who puts it on, when the data says (used for aggregator sources)
+  address?: string | null     // street address, when the data gives it apart from the venue name
 }
 
 const MAX_TRIBE_PAGES = 6       // 50 per page → up to 300 upcoming events
@@ -296,3 +298,91 @@ function revizeOccurrences(raw: Record<string, any>, last: string): string[] {
   }
   return [...out].filter(s => !skip.has(s)).sort()
 }
+
+// ── BiblioCommons library calendars ──────────────────────────────────────────
+// Many public libraries (Marin County Free Library: marinlibrary.bibliocommons.com)
+// show events with JavaScript from BiblioCommons' public data address:
+//   https://gateway.bibliocommons.com/v2/libraries/<library>/events?limit=100&page=N
+// → { events: { items, pagination: { pages } }, entities: { events, locations, images, eventAudiences } }.
+// Each event: definition.{ title, start "2027-01-28T17:30" (local), end, description (HTML),
+// branchLocationId, isCancelled, featuredImageId, audienceIds }. The gateway ignores a
+// branch filter, so a source's branches (?locations=MN,MF on its address) are picked here.
+// Read without AI. Event page: https://<library>.bibliocommons.com/events/<id>.
+
+const BIBLIO_DAYS_AHEAD = 90
+const BIBLIO_MAX_PAGES = 15   // 100 per page
+
+/** "https://marinlibrary.bibliocommons.com/v2/events?locations=MN" → library + branch codes. */
+export function parseBiblioCommons(url: string): { library: string; branches: string[] } | null {
+  try {
+    const u = new URL(url)
+    const lib = u.hostname.match(/^([a-z0-9-]+)\.bibliocommons\.com$/i)?.[1]
+      || (u.hostname === 'gateway.bibliocommons.com' ? u.pathname.match(/\/libraries\/([^/]+)/)?.[1] : undefined)
+    if (!lib || lib === 'gateway' || lib === 'www') return null
+    const branches = (u.searchParams.get('locations') || '').split(',').map(b => b.trim().toUpperCase()).filter(Boolean)
+    return { library: lib.toLowerCase(), branches }
+  } catch { return null }
+}
+
+export type BiblioRead = { ok: true; events: StructuredEvent[]; entries: number } | { ok: false; problem: string }
+
+export async function readBiblioCommons(sourceUrl: string): Promise<BiblioRead> {
+  const parsed = parseBiblioCommons(sourceUrl)
+  if (!parsed) return { ok: false, problem: 'not a BiblioCommons events address' }
+  const { library, branches } = parsed
+  const today = todayPT()
+  const last = datePT(new Date(Date.now() + BIBLIO_DAYS_AHEAD * 86400_000))
+  const events: StructuredEvent[] = []
+  let entries = 0
+
+  for (let page = 1; page <= BIBLIO_MAX_PAGES; page++) {
+    const res = await fetchSource(`https://gateway.bibliocommons.com/v2/libraries/${encodeURIComponent(library)}/events?limit=100&page=${page}`, 20000)
+    if (!res.ok) return page === 1 ? { ok: false, problem: res.problem } : { ok: true, events, entries }
+    let data: any
+    try { data = JSON.parse(res.text) } catch { return { ok: false, problem: 'not BiblioCommons event data' } }
+    const ids: string[] = data?.events?.items
+    const ent = data?.entities || {}
+    if (!Array.isArray(ids)) return { ok: false, problem: 'not BiblioCommons event data' }
+
+    for (const id of ids) {
+      entries++
+      const raw = ent.events?.[id]
+      const d = raw?.definition
+      if (!d || typeof d.title !== 'string' || typeof d.start !== 'string') continue
+      const branch: string | null = d.branchLocationId || null
+      if (branches.length && (!branch || !branches.includes(String(branch).toUpperCase()))) continue
+      const date = d.start.slice(0, 10)
+      if (date < today || date > last) continue
+
+      const loc = branch ? ent.locations?.[branch] : null
+      const name = typeof loc?.name === 'string' ? loc.name.trim() : ''
+      const a = loc?.address || {}
+      const street = [a.number, a.street].filter(Boolean).join(' ')
+      const address = [street, a.city, [a.state, a.zip].filter(Boolean).join(' ')].filter(Boolean).join(', ') || null
+      const audiences = (Array.isArray(d.audienceIds) ? d.audienceIds : [])
+        .map((aid: string) => ent.eventAudiences?.[aid]?.name).filter(Boolean)
+      const description = plainText(d.description)
+      const image = d.featuredImageId ? ent.images?.[d.featuredImageId]?.url : null
+      const hh = Number(d.start.slice(11, 13)), mm = Number(d.start.slice(14, 16))
+
+      events.push({
+        title: decode(d.title).replace(/<[^>]+>/g, '').trim(),
+        date,
+        time: d.start.length >= 16 && !isNaN(hh) ? clock(hh, mm) : 'All day',
+        location: name ? (/library/i.test(name) ? name : `${name} Library`) : null,
+        address,
+        city: typeof a.city === 'string' ? a.city : null,
+        // Who it's for helps visitors and the kids & teens switch.
+        description: [description, audiences.length ? `For: ${audiences.join(', ')}` : ''].filter(Boolean).join('\n') || null,
+        website: `https://${library}.bibliocommons.com/events/${id}`,
+        image_url: typeof image === 'string' && /^https?:/.test(image) ? image : null,
+        cost: null,
+        cancelled: d.isCancelled === true,
+      })
+    }
+    const pages = Number(data?.events?.pagination?.pages) || 1
+    if (page >= pages) break
+  }
+  return { ok: true, events, entries }
+}
+

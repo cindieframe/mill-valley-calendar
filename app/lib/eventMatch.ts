@@ -13,7 +13,10 @@ export { titleWords, titleSimilarity } from './titleMatch'
 //   - cancellations ("Canceled: …" titles, iCal STATUS:CANCELLED, AI flag)
 // Server-only.
 
-export type SourceMethod = 'ical' | 'tribe' | 'squarespace' | 'jsonld' | 'revize' | 'ai_page' | 'email' | 'manual_annual'
+export type SourceMethod = 'ical' | 'tribe' | 'squarespace' | 'jsonld' | 'revize' | 'bibliocommons' | 'ai_page' | 'email' | 'manual_annual'
+
+/** Sources read from published event data without AI (app/lib/structuredEvents.ts). */
+export const STRUCTURED_METHODS: readonly string[] = ['tribe', 'jsonld', 'revize', 'bibliocommons']
 
 export type Snapshot = {
   title: string

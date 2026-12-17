@@ -23,6 +23,7 @@ const METHOD_LABEL: Record<string, string> = {
   squarespace: 'Squarespace',
   jsonld: 'Event data on the page',
   revize: 'Revize calendar',
+  bibliocommons: 'Library calendar (BiblioCommons)',
   ai_page: 'Reads page (AI)',
   email: 'Email',
   manual_annual: 'Added by hand once a year',
