@@ -1050,6 +1050,7 @@ async function executeDelete(scope: 'this' | 'all') {
 )}
           {/* One-time cleanups after a rule changes (super admin only) */}
           {isSuperAdmin && <button onClick={() => router.push('/admin/tools')} style={hdrBtn}>Tools</button>}
+          {isSuperAdmin && <button onClick={() => router.push('/admin/happy-hours')} style={hdrBtn}>Happy hours</button>}
           <button onClick={() => router.push('/admin/import')} style={hdrBtn}>⬇ Import Events</button>
           <button onClick={() => router.push('/')} style={hdrBtn}>← Calendar</button>
           <button onClick={handleLogout} style={hdrBtn}>Log Out</button>

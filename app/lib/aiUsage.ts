@@ -12,7 +12,7 @@ const PRICES: Record<string, { input: number; output: number }> = {
 }
 const UNKNOWN_MODEL = { input: 3, output: 15 }   // count an unlisted model at Sonnet prices, never as free
 
-export type AiPurpose = 'extract' | 'describe' | 'categorize' | 'search' | 'discover' | 'host'
+export type AiPurpose = 'extract' | 'describe' | 'categorize' | 'search' | 'discover' | 'host' | 'happyhour'
 
 export type TokenUsage = { input_tokens?: number | null; output_tokens?: number | null }
 
