@@ -23,6 +23,40 @@ export type CalEvent = {
   tags?: string | null       // comma list, e.g. "free,music"
   cancelled_at?: string | null   // cancelled by the organizer: still listed, labelled, not counted
   cats: string[]             // from events.category (app/events.ts shapeEvents)
+  repeat?: string | null     // "Every Fri": this event comes back on this weekday (markRepeats)
+  oneTime?: boolean          // the only listing of this event: gold diamond (markRepeats)
+}
+
+// ── Weekly vs one-time (Cindie, Dec 17) ──────────────────────────────────────
+// Counted from the upcoming events themselves, so it works for every town and
+// source with nothing to tag. Same event = same organization + same title words.
+//   repeat:  3+ dates on the same weekday → "Every Fri" on those rows (a Tue/Thu
+//            program shows "Every Tue" and "Every Thu").
+//   oneTime: listed exactly once → gold diamond before the title.
+// Two or a few dates on different days (a weekend festival, a two-night show) get neither.
+const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+const sameEventKey = (ev: CalEvent) =>
+  `${(ev.organization || '').toLowerCase().trim()}|${ev.title.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()}`
+const weekdayOf = (date: string) => new Date(`${date}T12:00:00`).getDay()
+
+export function markRepeats(events: CalEvent[]): CalEvent[] {
+  const dates = new Map<string, Set<string>>()
+  for (const ev of events) {
+    const key = sameEventKey(ev)
+    const set = dates.get(key) || new Set<string>()
+    set.add(ev.date)
+    dates.set(key, set)
+  }
+  return events.map(ev => {
+    const all = dates.get(sameEventKey(ev))!
+    const day = weekdayOf(ev.date)
+    const sameDay = [...all].filter(d => weekdayOf(d) === day).length
+    return {
+      ...ev,
+      repeat: sameDay >= 3 ? `Every ${WEEKDAYS[day]}` : null,
+      oneTime: all.size === 1 && !ev.cancelled_at,
+    }
+  })
 }
 
 export function tagList(ev: CalEvent): string[] {

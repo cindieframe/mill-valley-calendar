@@ -62,11 +62,25 @@ export default function EventRow({ ev, isOpen, showTown, onToggle, onAction }: {
           <span className={s.when}>
             <span className={s.dayLabel}>{shortDay(ev.date)}</span>
             <span className={`${s.time} ${ev.cancelled_at ? s.struck : ''}`}>{timeLabel(ev)}</span>
+            {ev.repeat && (
+              <span className={s.repeat}>
+                <svg className={s.repeatIcon} aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M17 2l4 4-4 4" /><path d="M3 11v-1a4 4 0 0 1 4-4h14" /><path d="M7 22l-4-4 4-4" /><path d="M21 13v1a4 4 0 0 1-4 4H3" /></svg>
+                {ev.repeat}
+              </span>
+            )}
           </span>
           {ev.cancelled_at ? <span className={s.cancelled}>Cancelled</span> : free && <span className={s.free}>Free</span>}
         </span>
         <span className={s.mid}>
-          <span className={`${s.title} ${ev.cancelled_at ? s.titleCancelled : ''}`}>{tidyTitle(ev.title)}</span>
+          <span className={`${s.title} ${ev.cancelled_at ? s.titleCancelled : ''}`}>
+            {ev.oneTime && (
+              <span className={s.oneTime} title="One-time event">
+                <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 2l9 10-9 10-9-10z" /></svg>
+                <span className={s.srOnly}>One-time event: </span>
+              </span>
+            )}
+            {tidyTitle(ev.title)}
+          </span>
           <span className={s.meta}>
             {showTown && ev.town && <><span className={s.townTag}>{townLabel(ev.town)}</span> <span className={s.sep}>·</span> </>}
             {ev.organization && <span className={s.org}>{ev.organization}</span>}

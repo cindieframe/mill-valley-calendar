@@ -10,6 +10,7 @@
 // an empty calendar.
 
 import { createClient } from '@supabase/supabase-js'
+import { markRepeats } from '../components/calendar/display'
 import { shapeEvents } from '../events'
 import { todayPT } from './dates'
 import type { CalEvent } from '../components/calendar/display'
@@ -130,7 +131,7 @@ export async function getCalendarEvents(place: CalendarPlace): Promise<{ events:
     rows.push(...((data || []) as unknown as CalEvent[]))
     if (!data || data.length < PAGE) break
   }
-  return { events: shapeEvents(rows), fetchedAt }
+  return { events: markRepeats(shapeEvents(rows)), fetchedAt }
 }
 
 /** The next 40 events for the homepage's featured cards (see app/lib/featured.ts). */

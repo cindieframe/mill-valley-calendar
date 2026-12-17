@@ -114,7 +114,7 @@ export async function detectSource(inputUrl: string, opts: { orgName?: string; t
     sample: [],
     note: datesSeen
       ? `The page mentions about ${datesSeen} dates${rendered ? ' (after it loads in a browser — Townstir reads it that way)' : ''}.`
-      : 'No events found on this page, even after loading it in a browser. Open it yourself before adding — if it lists none, Hide it.',
+      : whatPageShowed(eventsHtml),
     noEvents: datesSeen === 0,
   }
 
@@ -343,3 +343,21 @@ function jsonLdOption(html: string, pageUrl: string): DetectOption | null {
 export function methodLabel(method: string): string {
   return LABEL[method as DetectMethod] || method
 }
+
+// ── "No events found": say what Townstir actually got (Dec 17) ───────────────
+// A site that blocks automated visitors shows a "checking your browser" screen
+// instead of its calendar (Book Passage). Saying so tells a blocked site apart
+// from one that really lists nothing.
+const BLOCK_PAGE = /just a moment|checking your browser|verify(ing)? you are (a )?human|attention required|access denied|are you a robot|captcha|cloudflare|ddos protection|request blocked|forbidden/i
+
+export function whatPageShowed(html: string): string {
+  const title = (html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] || '').replace(/\s+/g, ' ').trim()
+  const text = visibleText(html)
+  const shown = (title || text.slice(0, 80)).slice(0, 80)
+  if (!text && !title) return 'The site sent back an empty page, even in a browser. It may be blocking automated visitors — Townstir can’t read it.'
+  if (BLOCK_PAGE.test(title) || BLOCK_PAGE.test(text.slice(0, 600))) {
+    return `The site showed “${shown}” instead of its calendar — it blocks automated visitors, so Townstir can’t read it. Don’t add it.`
+  }
+  return `No event dates on this page, even after loading it in a browser. The page Townstir got: “${shown}”. Open it yourself: if it lists none, Hide it; if it does, Townstir can’t read this page’s events yet.`
+}
+
