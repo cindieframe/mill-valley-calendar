@@ -1,4 +1,5 @@
 import { fetchSource } from './fetchSource'
+import { findVenueAddress } from './venueLookup'
 import { loadSkipTitles } from './skipTitles'
 import { cleanTitle } from './htmlText'
 import { supabaseAdmin as supabase } from './supabaseAdmin'
@@ -585,8 +586,11 @@ export async function importFeed(params: { feedUrl: string; organization: string
           town,
         })
 
+        // A venue named without a town (One Tam's "Hal Brown Park at Creekside"): look it up once.
+        const lookedUp = await findVenueAddress(directory, place)
+        if (lookedUp && !place.address) place.address = lookedUp
         const decision = decideNewEvent({
-          trusted, title, time: ev.timeStr, address: place.address, location: place.location, town, directory,
+          trusted, title, time: ev.timeStr, address: place.address, location: place.location, lookedUp, town, directory,
           possibleDuplicateOf: matcher.likelyDuplicate({ title, date: ev.dateStr, time: ev.timeStr, ...place }),
         })
         const notSpecial = isNotSpecial(kind)

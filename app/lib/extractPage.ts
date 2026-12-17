@@ -1,4 +1,5 @@
 import Anthropic from '@anthropic-ai/sdk'
+import { findVenueAddress } from './venueLookup'
 import { loadSkipTitles } from './skipTitles'
 import { cleanTitle } from './htmlText'
 import { supabaseAdmin as supabase } from './supabaseAdmin'
@@ -401,8 +402,11 @@ export async function saveExtractedEvents(p: {
       const tagged = ev.category == null
         ? await categorizeEvent({ title, description: ev.description || '', organization: eventOrg, location: place.location || place.address, town })
         : finalize(cleanCategories(ev.category), cleanTags(ev.tags), `${title} ${ev.description || ''}`, title)
+      // A venue named without a town (One Tam's "Hal Brown Park at Creekside"): look it up once.
+      const lookedUp = await findVenueAddress(directory, { ...place, city: ev.city })
+      if (lookedUp && !place.address) place.address = lookedUp
       const decision = decideNewEvent({
-        trusted, title, time: ev.time || null, address: place.address, location: place.location, city: ev.city, town, directory,
+        trusted, title, time: ev.time || null, address: place.address, location: place.location, city: ev.city, lookedUp, town, directory,
         allDayFromAi: aiRead,
         possibleDuplicateOf: matcher.likelyDuplicate({ title, date: ev.date, time: ev.time || null, ...place }),
       })

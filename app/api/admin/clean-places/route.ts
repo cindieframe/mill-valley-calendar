@@ -4,6 +4,8 @@ import { supabaseAdmin } from '../../../lib/supabaseAdmin'
 import { todayPT } from '../../../lib/dates'
 import { splitVenue } from '../../../lib/eventPlace'
 import { resolveHost } from '../../../lib/eventHost'
+import { loadTownDirectory, locateAddress } from '../../../lib/approval'
+import { findVenueAddress, resetVenueLookups } from '../../../lib/venueLookup'
 
 export const maxDuration = 300
 
@@ -19,6 +21,9 @@ export const maxDuration = 300
 //   host in extracted_organizer — used as is, no AI call.
 // - Events a person submitted (event_contacts) are never changed.
 // - If the host can't be told, the event keeps its organization.
+// - Dec 17: events filed in the wrong town move to the town their address or venue
+//   is in (a venue named without a town is looked up once — app/lib/venueLookup.ts),
+//   e.g. One Tam's walks at Hal Brown Park (Kentfield → Larkspur).
 
 const BATCH = 30
 const PARALLEL = 5
@@ -30,8 +35,8 @@ type Row = {
 }
 type Change = {
   id: number; title: string
-  before: { location: string; address: string; organization: string }
-  after: { location: string; address: string; organization: string; listedBy: string | null }
+  before: { location: string; address: string; organization: string; town: string }
+  after: { location: string; address: string; organization: string; listedBy: string | null; town: string }
 }
 
 export async function POST(request: NextRequest) {
@@ -69,6 +74,8 @@ export async function POST(request: NextRequest) {
 
   let skipped = 0
   const changes: Change[] = []
+  const directory = await loadTownDirectory()
+  resetVenueLookups()
 
   async function check(ev: Row) {
     if (byPerson.has(ev.id)) { skipped++; return }
@@ -89,20 +96,33 @@ export async function POST(request: NextRequest) {
       if (host) { listedBy = organization; organization = host }
     }
 
+    // Which town is it really in?
+    let town = ev.town || ''
+    let where = locateAddress(directory, place.address, place.location)
+    if (!where.town && !where.place) {
+      const lookedUp = await findVenueAddress(directory, place)
+      if (lookedUp) {
+        where = locateAddress(directory, lookedUp)
+        if (where.town && !place.address) place.address = lookedUp
+      }
+    }
+    if (where.town && where.town !== town) town = where.town
+
     const same = place.location === (ev.location || '') && place.address === (ev.address || '') &&
-      organization === (ev.organization || '') && listedBy === ev.listed_by
+      organization === (ev.organization || '') && listedBy === ev.listed_by && town === (ev.town || '')
     if (same) return
 
     if (apply) {
       const update: Record<string, unknown> = { location: place.location, address: place.address }
+      if (town !== (ev.town || '')) update.town = town
       if (organization !== ev.organization) Object.assign(update, { organization, listed_by: listedBy, extracted_organizer: organization, is_aggregator: true })
       const { error: upErr } = await supabaseAdmin.from('events').update(update).eq('id', ev.id)
       if (upErr) { skipped++; return }
     }
     changes.push({
       id: ev.id, title: ev.title,
-      before: { location: ev.location || '', address: ev.address || '', organization: ev.organization || '' },
-      after: { location: place.location, address: place.address, organization, listedBy },
+      before: { location: ev.location || '', address: ev.address || '', organization: ev.organization || '', town: ev.town || '' },
+      after: { location: place.location, address: place.address, organization, listedBy, town },
     })
   }
 

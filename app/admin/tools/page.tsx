@@ -132,8 +132,8 @@ export default function AdminTools() {
 
 type PlaceChange = {
   id: number; title: string
-  before: { location: string; address: string; organization: string }
-  after: { location: string; address: string; organization: string; listedBy: string | null }
+  before: { location: string; address: string; organization: string; town: string }
+  after: { location: string; address: string; organization: string; listedBy: string | null; town: string }
 }
 
 function CleanPlacesTool({ box }: { box: React.CSSProperties }) {
@@ -181,7 +181,8 @@ function CleanPlacesTool({ box }: { box: React.CSSProperties }) {
         <h2 style={{ fontSize: 17, fontWeight: 600, margin: '0 0 6px' }}>Clean up venues and hosts</h2>
         <p style={{ fontSize: 14, color: '#4b5563', lineHeight: 1.6, margin: '0 0 14px' }}>
           For upcoming events: splits the venue name from the street address (“Northgate Library” · “5800 Northgate Drive, San Rafael, CA 94903”),
-          and credits events that a chamber or city calendar listed to the business or group that puts them on (“Pelican Inn · via Mill Valley Chamber”).
+          credits events that a chamber or city calendar listed to the business or group that puts them on (“Pelican Inn · via Mill Valley Chamber”),
+          and moves events filed in the wrong town to the town their venue is in (“Hal Brown Park” → Larkspur).
           Events a person submitted are skipped. Finding hosts uses a little AI — a few cents in all.
           Click <strong>Preview</strong> first: it shows what would change and saves nothing.
         </p>
@@ -210,6 +211,11 @@ function CleanPlacesTool({ box }: { box: React.CSSProperties }) {
                   <div style={{ color: '#6b7280', marginTop: 2 }}>
                     Venue: {show(c.before.location)} → <strong style={{ color: '#1a2530' }}>{show(c.after.location)}</strong>
                     <br />Address: {show(c.before.address)} → <strong style={{ color: '#1a2530' }}>{show(c.after.address)}</strong>
+                  </div>
+                )}
+                {c.before.town !== c.after.town && (
+                  <div style={{ color: '#6b7280', marginTop: 2 }}>
+                    Town: {show(c.before.town)} → <strong style={{ color: '#1a2530' }}>{c.after.town}</strong>
                   </div>
                 )}
                 {c.before.organization !== c.after.organization && (

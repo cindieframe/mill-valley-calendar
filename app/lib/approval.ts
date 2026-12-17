@@ -106,6 +106,7 @@ export function decideNewEvent(p: {
   address?: string | null
   location?: string | null
   city?: string | null               // town the AI read for the venue, if any
+  lookedUp?: string | null           // address Google gave for a venue named without a town (venueLookup.ts)
   town: string                       // the source's town
   directory: TownDirectory
   possibleDuplicateOf?: { id: number; title: string } | null
@@ -116,10 +117,10 @@ export function decideNewEvent(p: {
   let town = p.town
 
   const city = (p.city || '').trim()
-  const where = locateAddress(p.directory, p.address, p.location, city ? `${city}, CA` : null)
+  const where = locateAddress(p.directory, p.address, p.location, city ? `${city}, CA` : null, p.lookedUp)
   if (where.town && where.town !== p.town) {
     town = where.town
-    reasons.push(`Moved from ${p.town}: address says ${where.place ? `${where.place} (${where.town})` : where.town}`)
+    reasons.push(`Moved from ${p.town}: ${p.lookedUp && !locateAddress(p.directory, p.address, p.location, city ? `${city}, CA` : null).town ? 'venue is' : 'address says'} ${where.place ? `${where.place} (${where.town})` : where.town}`)
   } else if (!where.town && where.place) {
     // A place that belongs to no town (Stinson Beach, Bolinas): keep it here, let a person decide.
     reasons.push(`Venue is in ${where.place}`)

@@ -1,4 +1,5 @@
 import Anthropic from '@anthropic-ai/sdk'
+import { resetVenueLookups } from './venueLookup'
 import { fillMissingTimes, type TimesResult } from './eventTimes'
 import { loadSkipTitles } from './skipTitles'
 import { supabaseAdmin as supabase } from './supabaseAdmin'
@@ -74,6 +75,7 @@ type PendingRequest = {
 }
 
 export async function runChecks(deadline: number): Promise<RunSummary> {
+  resetVenueLookups()   // new venues looked up with Google: a few per run (venueLookup.ts)
   const summary: RunSummary = {
     at: new Date().toISOString(),
     collected: { batches: 0, pages: 0, imported: 0, failed: 0 },
