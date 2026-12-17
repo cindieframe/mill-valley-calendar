@@ -82,7 +82,7 @@ function clock(hh: number, mm: number): string {
  * schema.org dates: "2026-12-20" (all day), "2026-12-20T19:30" (local),
  * "2026-12-20T19:30:00-08:00" / "...Z" (with a zone → converted to Pacific).
  */
-function readIsoDate(value: unknown): { date: string; time: string | null } | null {
+export function readIsoDate(value: unknown): { date: string; time: string | null } | null {
   if (typeof value !== 'string') return null
   const v = value.trim()
   const m = v.match(/^(\d{4}-\d{2}-\d{2})(?:[T ](\d{2}):(\d{2})(?::\d{2}(?:\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?)?$/)

@@ -37,6 +37,32 @@ const getEvent = cache(async (id: string) => {
   return data && data.status === 'approved' ? data : null
 })
 
+type MoreItem = { id: number; title: string; date: string; time: string | null; town: string | null; dates: number }
+
+/**
+ * "More from <organization>": its next upcoming events (any town), each title once —
+ * a weekly series shows its next date and "+ N more dates". Cached with the page.
+ */
+const getMoreFrom = cache(async (organization: string, exceptId: number): Promise<MoreItem[]> => {
+  const { data } = await supabase.from('events')
+    .select('id, title, date, time, town')
+    .eq('organization', organization).eq('status', 'approved').is('cancelled_at', null)
+    .gte('date', new Date().toLocaleDateString('en-CA', { timeZone: 'America/Los_Angeles' }))
+    .neq('id', exceptId)
+    .order('date').order('time')
+    .limit(60)
+  const byTitle = new Map<string, MoreItem>()
+  for (const r of data || []) {
+    const key = String(r.title).trim().toLowerCase()
+    const seen = byTitle.get(key)
+    if (seen) seen.dates++
+    else byTitle.set(key, { ...r, dates: 1 })
+  }
+  return [...byTitle.values()].slice(0, 5)
+})
+
+const shortDay = (d: string) => new Date(d + 'T12:00:00').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })
+
 const longDate = (d: string) => new Date(d + 'T12:00:00').toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })
 const shortDatePT = (iso: string) => new Date(iso).toLocaleDateString('en-US', { timeZone: 'America/Los_Angeles', month: 'short', day: 'numeric', year: 'numeric' })
 const slugify = (town: string) => town.trim().toLowerCase().replace(/\s+/g, '-')
@@ -89,6 +115,7 @@ export default async function EventPage({ params }: Params) {
     ? `Checked against ${ev.listed_by || ev.organization || 'the organizer'}’s calendar on ${shortDatePT(ev.last_verified_at)}.`
     : ev.created_at ? `Posted to Townstir on ${shortDatePT(ev.created_at)}.` : ''
   const placeLabel = ev.town ? `${townName}, CA` : 'Marin County, CA'
+  const more = ev.organization ? await getMoreFrom(ev.organization, ev.id) : []
 
   return (
     <div className={site.page}>
@@ -185,6 +212,27 @@ export default async function EventPage({ params }: Params) {
           <div className={s.desc}>
             {desc.map((p, i) => <p key={i}>{p.map((line, j) => <span key={j}>{line}{j < p.length - 1 && <br />}</span>)}</p>)}
           </div>
+        )}
+
+        {more.length > 0 && (
+          <section className={s.more} aria-labelledby="more-from">
+            <h2 id="more-from" className={s.moreHeading}>More from {ev.organization}</h2>
+            <ul className={s.moreList}>
+              {more.map(m => (
+                <li key={m.id}>
+                  <Link className={s.moreItem} href={`/event/${m.id}`}>
+                    <span className={s.moreDate}>{shortDay(m.date)}{m.time && !/^all day$/i.test(m.time) ? ` · ${m.time}` : ''}</span>
+                    <span className={s.moreTitle}>{tidyTitle(m.title)}</span>
+                    {(m.dates > 1 || (m.town && m.town !== ev.town)) && (
+                      <span className={s.moreSub}>
+                        {[m.dates > 1 ? `+ ${m.dates - 1} more date${m.dates > 2 ? 's' : ''}` : '', m.town && m.town !== ev.town ? m.town : ''].filter(Boolean).join(' · ')}
+                      </span>
+                    )}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </section>
         )}
 
         {(sourceUrl || verifiedNote) && (

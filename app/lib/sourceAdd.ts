@@ -57,7 +57,7 @@ export async function importStructured(source: StructuredSource): Promise<{ impo
     events = readJsonLd(page.text, url)
   }
   const saved = events.length
-    ? await saveExtractedEvents({ events, websiteUrl: siteLink(source.method, url), organization: source.organization, isAggregator: source.is_aggregator, town: source.town, sourceId: source.id })
+    ? await saveExtractedEvents({ events, websiteUrl: siteLink(source.method, url), organization: source.organization, isAggregator: source.is_aggregator, town: source.town, sourceId: source.id, aiRead: false })
     : { imported: 0, updated: 0, skipped: 0, results: [] }
   await markSourceChecked(source.id, { newEvents: saved.imported })
   return { imported: saved.imported, updated: saved.updated, found: events.length, skipped: saved.skipped }

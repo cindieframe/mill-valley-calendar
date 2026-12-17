@@ -35,6 +35,16 @@
 .desc { font-size: 17px; line-height: 1.7; color: var(--body); margin-bottom: 28px; max-width: 68ch; }
 .desc p { margin-bottom: 14px; }
 
+.more { border-top: 1px solid var(--rule-light); padding-top: 18px; margin-bottom: 28px; }
+.moreHeading { font: 600 20px/1.3 var(--font-serif), Georgia, serif; margin-bottom: 8px; }
+.moreList { list-style: none; padding: 0; margin: 0; }
+.moreItem { display: grid; grid-template-columns: 172px minmax(0, 1fr); column-gap: 14px; padding: 10px 0; border-top: 1px solid var(--rule-light); color: var(--ink); text-decoration: none; font-size: 16px; line-height: 1.4; }
+.moreList li:first-child .moreItem { border-top: 0; }
+.moreDate { color: var(--ink-soft); font-size: 15px; }
+.moreTitle { font-weight: 600; }
+.moreSub { grid-column: 2; font-size: 14px; color: var(--muted); }
+@media (hover: hover) { .moreItem:hover .moreTitle { text-decoration: underline; text-underline-offset: 3px; } }
+
 .source { border-top: 1px solid var(--rule-light); padding-top: 16px; font-size: 15px; line-height: 1.6; color: var(--ink-soft); }
 .sourceNote { font-size: 14px; color: var(--muted); }
 
@@ -44,6 +54,8 @@
   .imageMain { max-height: 180px; }
   .title { font-size: 30px; }
   .fact { grid-template-columns: 66px minmax(0, 1fr); font-size: 16px; }
+  .moreItem { grid-template-columns: minmax(0, 1fr); }
+  .moreSub { grid-column: 1; }
   .actions > * { flex: 1 1 calc(50% - 4px); }
   .actions > * > button { width: 100%; }
   .desc { font-size: 16px; }

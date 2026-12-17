@@ -314,8 +314,11 @@ export async function saveExtractedEvents(p: {
   isAggregator: boolean
   town: string
   sourceId: number | null
+  /** Read by AI from a page (default). Published event data (WordPress, Revize, library calendars) passes false. */
+  aiRead?: boolean
 }): Promise<SaveResult> {
   const { websiteUrl, organization, isAggregator, town, sourceId } = p
+  const aiRead = p.aiRead !== false
   const parsed = { events: p.events }
   const today = todayPT()
   let imported = 0
@@ -400,6 +403,7 @@ export async function saveExtractedEvents(p: {
         : finalize(cleanCategories(ev.category), cleanTags(ev.tags), `${title} ${ev.description || ''}`, title)
       const decision = decideNewEvent({
         trusted, title, time: ev.time || null, address: place.address, location: place.location, city: ev.city, town, directory,
+        allDayFromAi: aiRead,
         possibleDuplicateOf: matcher.likelyDuplicate({ title, date: ev.date, time: ev.time || null, ...place }),
       })
       // Special public events only: ongoing classes and club meetings are stored once as

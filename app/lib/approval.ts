@@ -1,11 +1,12 @@
 import { isHolidayNameOnly } from './moderation'
+import { NO_TIME_REASON, ALL_DAY_REASON } from './eventTimes'
 import { supabaseAdmin as supabase } from './supabaseAdmin'
 
 // Approval rules for imported events (Cindie, Dec 13, 2026):
 //   - A Trusted source's new events are approved automatically…
 //   - …unless a check holds them for review, with the reason shown in the queue:
 //       meeting-like title · address in another town (moved there automatically)
-//       · possible duplicate · no time
+//       · possible duplicate · no time · "All day" read by AI (often a guess)
 //   - Untrusted sources (AI-read pages, aggregators like Patch) always wait.
 // Server-only.
 
@@ -108,6 +109,8 @@ export function decideNewEvent(p: {
   town: string                       // the source's town
   directory: TownDirectory
   possibleDuplicateOf?: { id: number; title: string } | null
+  /** Read by AI from a page: its "All day" is often a guess, so it's held (app/lib/eventTimes.ts fills real times). */
+  allDayFromAi?: boolean
 }): Decision {
   const reasons: string[] = []
   let town = p.town
@@ -127,7 +130,8 @@ export function decideNewEvent(p: {
   if (looksLikeMeeting(p.title)) reasons.push('Looks like a meeting')
   if (isHolidayNameOnly(p.title)) reasons.push('Title is only a holiday name — is it an event?')
   if (p.possibleDuplicateOf) reasons.push(`Possible duplicate of #${p.possibleDuplicateOf.id} "${p.possibleDuplicateOf.title}"`)
-  if (!(p.time || '').trim()) reasons.push('No time')
+  if (!(p.time || '').trim()) reasons.push(NO_TIME_REASON)
+  else if (p.allDayFromAi && /^all day$/i.test((p.time || '').trim())) reasons.push(ALL_DAY_REASON)
 
   const review_reason = reasons.length ? reasons.join(' · ') : null
   return { status: p.trusted && !review_reason ? 'approved' : 'pending', town, review_reason }

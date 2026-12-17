@@ -1,4 +1,5 @@
 import Anthropic from '@anthropic-ai/sdk'
+import { fillMissingTimes, type TimesResult } from './eventTimes'
 import { loadSkipTitles } from './skipTitles'
 import { supabaseAdmin as supabase } from './supabaseAdmin'
 import { todayPT } from './dates'
@@ -33,6 +34,7 @@ const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY, maxRetr
 const CLAIM_SIZE = 2                    // sources claimed at a time
 const STOP_CLAIMING_MS = 150_000        // leave time for the last source, re-checks and the batch submit
 const STOP_REDETECT_MS = 100_000
+const TIMES_PER_RUN = 8           // ~770 events a day at most; each checked once
 const REDETECT_EVERY_DAYS = 30
 const DETAILS_PER_FEED = 6              // missing descriptions filled per feed per check
 
@@ -47,6 +49,7 @@ export type RunSummary = {
   cap: number | null
   stoppedEarly: boolean
   redetected: RedetectOutcome[]
+  times?: TimesResult                   // missing times filled from event pages this run
 }
 
 type ClaimedSource = {
@@ -127,6 +130,14 @@ export async function runChecks(deadline: number): Promise<RunSummary> {
 
   // Monthly: can an AI-read source be read for free now?
   summary.redetected = await redetectDue(deadline - STOP_REDETECT_MS)
+
+  // Missing times: a few events per run from their own pages (free first; AI within the cap).
+  // Skipped at the AI cap (pages would be read again every run for nothing).
+  if (Date.now() < deadline - STOP_REDETECT_MS && aiMode !== 'none') {
+    // At most 5¢ a run, and never past the cap (left already counts this run's batch).
+    const maxAiUsd = Math.min(0.05, Math.max(0, left.usd))
+    summary.times = await fillMissingTimes({ limit: TIMES_PER_RUN, maxAiUsd, deadline: deadline - STOP_REDETECT_MS + 60_000 })
+  }
 
   // 4. One batch for every changed page found this run.
   if (pending.length) summary.batch = await submitBatch(pending, summary)

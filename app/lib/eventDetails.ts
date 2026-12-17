@@ -70,7 +70,7 @@ export function pageText(html: string): string {
 
 /** Start a little before the first mention of the title, so long menus at the
  *  top of the page don't use up the text sent to the AI. */
-function focusOn(text: string, title: string): string {
+export function focusOn(text: string, title: string): string {
   const at = text.toLowerCase().indexOf(title.toLowerCase().slice(0, 40))
   const start = at > 2000 ? at - 500 : 0
   return text.slice(start, start + 12000)
