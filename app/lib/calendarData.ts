@@ -9,18 +9,15 @@
 // Supabase fails, Next keeps serving the last good page instead of caching
 // an empty calendar.
 
-import { createClient } from '@supabase/supabase-js'
+import { publicReader } from './publicReader'
 import { markRepeats } from '../components/calendar/display'
 import { shapeEvents } from '../events'
 import { todayPT } from './dates'
 import type { CalEvent } from '../components/calendar/display'
 import type { FeaturedCandidate } from './featured'
 
-const supabase = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-  { auth: { persistSession: false, autoRefreshToken: false } },
-)
+// Server-side reads: every events query filters status = 'approved' (publicReader.ts).
+const supabase = publicReader
 
 /** Only the columns the calendar shows or filters on — keeps the page small. */
 const CAL_COLUMNS = 'id, title, date, time, end_time, location, address, organization, description, cost, website, town, tags, category, cancelled_at'

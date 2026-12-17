@@ -1,4 +1,4 @@
-import { createClient } from '@supabase/supabase-js'
+import { publicReader } from '../../../../lib/publicReader'
 import { buildIcs, icsFileName } from '../../../../lib/calendar'
 
 // Serves a single event as an .ics file so it can be added to
@@ -7,11 +7,8 @@ import { buildIcs, icsFileName } from '../../../../lib/calendar'
 
 export const dynamic = 'force-dynamic'
 
-// Read-only, public data: the anon key is enough here (no writes).
-const supabase = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
-)
+// Server-side read; only approved events are served (checked below).
+const supabase = publicReader
 
 export async function GET(
   _request: Request,

@@ -6,7 +6,6 @@
 
 import { cache } from 'react'
 import type { Metadata } from 'next'
-import { createClient } from '@supabase/supabase-js'
 import { notFound } from 'next/navigation'
 import Link from 'next/link'
 import SiteHeader from '../../components/site/SiteHeader'
@@ -15,13 +14,11 @@ import { type CalEvent, eventLabels, isFree, mapsUrl, needsSignup, tidyTitle, to
 import { getEventTiming, googleCalendarUrl, eventIcsUrl } from '../../lib/calendar'
 import EventActions from './EventActions'
 import BackToCalendar from './BackToCalendar'
+import { publicReader } from '../../lib/publicReader'
 import s from './event.module.css'
 
-const supabase = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-  { auth: { persistSession: false, autoRefreshToken: false } },
-)
+// Server-side reads: every events query filters status = 'approved' (publicReader.ts).
+const supabase = publicReader
 
 export const revalidate = 600
 // Pages are built on first visit, then cached (no list at deploy time).

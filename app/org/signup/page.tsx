@@ -62,26 +62,20 @@ function OrgSignupInner() {
     setLogoUploading(false)
   }
 
+  // Organizations with events on Townstir whose names match (server route: the
+  // browser can't read the events table directly).
+  async function orgNameMatches(name: string): Promise<{ unclaimed: string[]; claimed: string[] } | null> {
+    try {
+      const res = await fetch(`/api/org/name-matches?q=${encodeURIComponent(name)}`)
+      return res.ok ? await res.json() : null
+    } catch { return null }
+  }
+
   async function searchMatchingOrgs(name: string) {
     if (name.length < 3) { setMatchingOrgs([]); return }
-    const { data: eventData } = await supabase
-      .from('events')
-      .select('organization')
-      .ilike('organization', `%${name}%`)
-      .eq('status', 'approved')
-    if (!eventData) return
-    const allNames = [...new Set(eventData.map((e: any) => e.organization).filter(Boolean))] as string[]
-    const { data: orgData } = await supabase
-      .from('organizations')
-      .select('name, user_id')
-    const claimedWithAccount = new Set(
-      (orgData || [])
-        .filter((o: any) => o.user_id)
-        .map((o: any) => o.name?.toLowerCase())
-        .filter(Boolean)
-    )
-    const unclaimed = allNames.filter(n => !claimedWithAccount.has(n.toLowerCase()))
-    const alreadyClaimed = allNames.filter(n => claimedWithAccount.has(n.toLowerCase()))
+    const matches = await orgNameMatches(name)
+    if (!matches) return
+    const { unclaimed, claimed: alreadyClaimed } = matches
     const results = [
       ...unclaimed.slice(0, 5).map(n => `UNCLAIMED:${n}`),
       ...alreadyClaimed.slice(0, 3).map(n => `CLAIMED:${n}`),
@@ -107,21 +101,9 @@ function OrgSignupInner() {
       return
     }
     if (!claimedOrg && !showClaimWarning) {
-      const { data: eventData } = await supabase
-        .from('events')
-        .select('organization')
-        .ilike('organization', `%${form.name.trim()}%`)
-        .eq('status', 'approved')
-      if (eventData && eventData.length > 0) {
-        const names = [...new Set(eventData.map((e: any) => e.organization).filter(Boolean))] as string[]
-        const { data: orgData } = await supabase.from('organizations').select('name, user_id')
-        const claimedNames = new Set(
-          (orgData || [])
-            .filter((o: any) => o.user_id)
-            .map((o: any) => o.name?.toLowerCase())
-            .filter(Boolean)
-        )
-        const available = names.filter(n => !claimedNames.has(n.toLowerCase()))
+      const matches = await orgNameMatches(form.name.trim())
+      if (matches) {
+        const available = matches.unclaimed
         if (available.length > 0) {
           setShowClaimWarning(available[0])
           setLoading(false)

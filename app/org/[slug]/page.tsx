@@ -3,7 +3,6 @@
 import { useEffect, useState } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import { supabase } from '../../supabase'
-import { todayPT } from '../../lib/dates'
 import SiteHeader from '@/app/components/site/SiteHeader'
 
 export default function OrgProfilePage() {
@@ -34,13 +33,9 @@ export default function OrgProfilePage() {
       setOrg(orgData)
       document.title = `${orgData.name} | Townstir Mill Valley`
 
-      const { data: eventsData } = await supabase
-        .from('events')
-        .select('*')
-        .eq('organization', orgData.name)
-        .eq('status', 'approved')
-        .gte('date', todayPT())
-        .order('date', { ascending: true })
+      // Server route: the browser can't read the events table directly (Dec 17).
+      const res = await fetch(`/api/org/public-events?name=${encodeURIComponent(orgData.name)}`)
+      const eventsData = res.ok ? (await res.json()).events : []
 
       setEvents(eventsData || [])
       setLoading(false)
