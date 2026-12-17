@@ -12,10 +12,17 @@ const SITE = 'https://www.townstir.com'
 export const revalidate = 3600
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const [{ data: events }, { data: towns }] = await Promise.all([
-    supabase.from('events').select('id, last_verified_at').eq('status', 'approved'),
-    supabase.from('towns').select('slug'),
-  ])
+  // Upcoming events only: past event pages stay up (they say "This event has passed")
+  // but aren't offered to Google as new pages. Paged — the API returns 1000 rows at most.
+  const today = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Los_Angeles' })
+  const events: { id: number; last_verified_at: string | null }[] = []
+  for (let from = 0; from < 20000; from += 1000) {
+    const { data } = await supabase.from('events').select('id, last_verified_at')
+      .eq('status', 'approved').gte('date', today).order('id').range(from, from + 999)
+    events.push(...(data || []))
+    if (!data || data.length < 1000) break
+  }
+  const { data: towns } = await supabase.from('towns').select('slug')
 
   const townSlugs = new Set<string>(['marin', ...(towns || []).map(t => t.slug).filter(Boolean)])
   const townUrls: MetadataRoute.Sitemap = [...townSlugs].flatMap(slug => [
@@ -24,7 +31,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { url: `${SITE}/${slug}/this-weekend`, changeFrequency: 'daily' as const, priority: 0.8 },
   ])
 
-  const eventUrls: MetadataRoute.Sitemap = (events || []).map(ev => ({
+  const eventUrls: MetadataRoute.Sitemap = events.map(ev => ({
     url: `${SITE}/event/${ev.id}`,
     // Only claim a modification date we actually know.
     ...(ev.last_verified_at ? { lastModified: ev.last_verified_at } : {}),

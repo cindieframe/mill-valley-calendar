@@ -263,7 +263,9 @@ export default function Admin() {
     setLoading(true)
     // "Removed by source" = hidden by the sync because the org removed it from
     // their own calendar, waiting for an admin to confirm or keep it.
+    // Upcoming only: past approved events are kept for their public pages (Dec 17), not for review.
     const base = supabase.from('events').select('*')
+      .gte('date', new Date().toLocaleDateString('en-CA', { timeZone: 'America/Los_Angeles' }))
     const filtered = eventFilter === 'removed'
       ? base.not('status_before_removal', 'is', null)
       : base.eq('status', eventFilter)

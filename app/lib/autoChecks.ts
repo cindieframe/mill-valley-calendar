@@ -491,11 +491,23 @@ async function saveBatchResult(item: BatchItem, r: Anthropic.Messages.MessageBat
 // ── Daily cleanup ────────────────────────────────────────────────────────────
 
 /** Deletes past events once a day (first run after midnight Pacific). */
+// Past events (Dec 17, 2026): approved events stay KEEP_PAST_DAYS after their date, so
+// their pages (found on Google, shared, linked) say "This event has passed" and list
+// what's coming up from the same organization instead of disappearing. Everything
+// else that's past (pending, rejected, hidden) is deleted the day after, as before.
+const KEEP_PAST_DAYS = 120
+
 async function dailyCleanup(): Promise<number | null> {
   const today = todayPT()
   const { data } = await supabase.from('app_settings').select('value').eq('key', 'checks_cleanup_day').maybeSingle()
   if (data?.value === today) return null
-  const { count, error } = await supabase.from('events').delete({ count: 'exact' }).lt('date', today)
+  const keepFrom = new Date(Date.now() - KEEP_PAST_DAYS * 86400_000).toLocaleDateString('en-CA', { timeZone: 'America/Los_Angeles' })
+  const [notApproved, old] = await Promise.all([
+    supabase.from('events').delete({ count: 'exact' }).lt('date', today).neq('status', 'approved'),
+    supabase.from('events').delete({ count: 'exact' }).lt('date', keepFrom),
+  ])
+  const error = notApproved.error || old.error
+  const count = (notApproved.count ?? 0) + (old.count ?? 0)
   if (error) {
     console.error('Past-event cleanup failed:', error.message)
     return null

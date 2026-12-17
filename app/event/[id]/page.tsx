@@ -116,6 +116,9 @@ export default async function EventPage({ params }: Params) {
     : ev.created_at ? `Posted to Townstir on ${shortDatePT(ev.created_at)}.` : ''
   const placeLabel = ev.town ? `${townName}, CA` : 'Marin County, CA'
   const more = ev.organization ? await getMoreFrom(ev.organization, ev.id) : []
+  // Past events keep their page (Dec 17): a note at the top, no calendar buttons,
+  // and what's coming up from the same organization.
+  const isPast = ev.date < new Date().toLocaleDateString('en-CA', { timeZone: 'America/Los_Angeles' })
 
   return (
     <div className={site.page}>
@@ -159,6 +162,13 @@ export default async function EventPage({ params }: Params) {
           </div>
         )}
 
+        {isPast && (
+          <p className={s.pastBanner}>
+            This event has passed. {more.length > 0
+              ? <a href="#more-from">See what’s coming up from {ev.organization}</a>
+              : <Link href={`/${townSlug}`}>See what’s coming up in {townName}</Link>}
+          </p>
+        )}
         {ev.cancelled_at && <p className={s.cancelledBanner}>Cancelled by the organizer</p>}
         <h1 className={s.title}>{tidyTitle(ev.title)}</h1>
 
@@ -197,7 +207,7 @@ export default async function EventPage({ params }: Params) {
           {ev.age && <div className={s.fact}><dt className={s.factLabel}>Ages</dt><dd>{ev.age}</dd></div>}
         </dl>
 
-        <EventActions
+        {!isPast && <EventActions
           eventId={String(ev.id)}
           title={ev.title}
           directionsUrl={mapsUrl(calEv)}
@@ -206,7 +216,7 @@ export default async function EventPage({ params }: Params) {
           contactCode={ev.contact_email ? Buffer.from(ev.contact_email).toString('base64') : undefined}
           googleCalendarUrl={googleCalendarUrl(ev)}
           icsUrl={eventIcsUrl(ev.id)}
-        />
+        />}
 
         {desc.length > 0 && (
           <div className={s.desc}>
@@ -216,7 +226,7 @@ export default async function EventPage({ params }: Params) {
 
         {more.length > 0 && (
           <section className={s.more} aria-labelledby="more-from">
-            <h2 id="more-from" className={s.moreHeading}>More from {ev.organization}</h2>
+            <h2 id="more-from" className={s.moreHeading}>{isPast ? 'Coming up from' : 'More from'} {ev.organization}</h2>
             <ul className={s.moreList}>
               {more.map(m => (
                 <li key={m.id}>
