@@ -79,8 +79,12 @@ export function specialsText(text: string): string | null {
     .flatMap(l => l.length > 400 ? l.split(/(?<=[.!?])\s+(?=[A-Z0-9$*])|\s+[·•|]\s+/) : [l])
     .map(l => l.trim()).filter(Boolean)
   const keep = new Set<number>()
+  // Sites often put the day, the deal and the time in separate boxes (a "WEDNESDAY"
+  // heading, the deal, "04:00 PM - 09:00 PM" in its own column), so a line also counts
+  // when it and the next two lines read like a special together.
   lines.forEach((line, i) => {
-    if (!looksLikeSpecial(line)) return
+    const together = lines.slice(i, i + 3).filter(l => l.length <= 400).join(' ')
+    if (!looksLikeSpecial(line) && !looksLikeSpecial(together)) return
     for (let j = Math.max(0, i - 2); j <= Math.min(lines.length - 1, i + 6); j++) keep.add(j)
   })
   if (!keep.size) return null
