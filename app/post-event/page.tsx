@@ -1,5 +1,6 @@
 'use client'
 
+import { shrinkImage, IMAGE_CACHE } from '../lib/shrinkImage'
 import { useState, useRef, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import { supabase } from '../supabase'
@@ -171,10 +172,11 @@ export default function PostEvent() {
     if (!file) return
     if (file.size > 5 * 1024 * 1024) { alert('Image must be under 5MB'); return }
     setImageUploading(true)
-    const ext = file.name.split('.').pop()
+    const small = await shrinkImage(file, 1400)
+    const ext = small.ext
     const fileName = `${Date.now()}.${ext}`
     const { error: uploadError } = await supabase.storage
-      .from('event-images').upload(fileName, file, { upsert: true })
+      .from('event-images').upload(fileName, small.file, { upsert: true, contentType: small.contentType, cacheControl: IMAGE_CACHE })
     if (uploadError) { alert('Upload failed. Please try again.'); setImageUploading(false); return }
     const { data: { publicUrl } } = supabase.storage.from('event-images').getPublicUrl(fileName)
     setImageUrl(publicUrl)

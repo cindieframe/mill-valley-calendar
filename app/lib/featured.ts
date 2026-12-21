@@ -16,18 +16,20 @@ export type FeaturedCandidate = {
 }
 export type Featured = FeaturedCandidate & { image: string }
 
-const SUPABASE_ASSETS = 'https://uacthqlmxhslqzddfxwt.supabase.co/storage/v1/object/public/site-assets'
-export const HERO_IMAGE = `${SUPABASE_ASSETS}/aranxa-esteve-pOXHU0UEDcg-unsplash.jpg`
+// Site pictures are served by Vercel from public/images (Dec 21, 2026), not Supabase
+// Storage, whose free plan counts every download (scripts/localize-site-assets.sh).
+const SITE_IMAGES = '/images'
+export const HERO_IMAGE = `${SITE_IMAGES}/hero.jpg`
 
 const CATEGORY_IMAGES: Record<string, string> = {
-  outdoors:  `${SUPABASE_ASSETS}/category-outdoors-portrait.jpg`,
-  arts:      `${SUPABASE_ASSETS}/category-arts-portrait.jpg`,
-  food:      `${SUPABASE_ASSETS}/category-food-portrait.jpg`,
-  community: `${SUPABASE_ASSETS}/category-community-portrait.jpg`,
-  classes:   `${SUPABASE_ASSETS}/category-classes-portrait.jpg`,
-  gov:       `${SUPABASE_ASSETS}/category-gov-portrait.jpg`,
-  family:    `${SUPABASE_ASSETS}/category-family-portrait-2.jpg`,
-  youth:     `${SUPABASE_ASSETS}/category-family-portrait-2.jpg`,
+  outdoors:  `${SITE_IMAGES}/category-outdoors.jpg`,
+  arts:      `${SITE_IMAGES}/category-arts.jpg`,
+  food:      `${SITE_IMAGES}/category-food.jpg`,
+  community: `${SITE_IMAGES}/category-community.jpg`,
+  classes:   `${SITE_IMAGES}/category-classes.jpg`,
+  gov:       `${SITE_IMAGES}/category-gov.jpg`,
+  family:    `${SITE_IMAGES}/category-family.jpg`,
+  youth:     `${SITE_IMAGES}/category-family.jpg`,
 }
 
 const CAT_PRIORITY = ['arts', 'outdoors', 'food', 'family', 'youth', 'community', 'classes', 'gov']

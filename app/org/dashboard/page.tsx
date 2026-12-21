@@ -1,5 +1,6 @@
 'use client'
 
+import { shrinkImage, IMAGE_CACHE } from '../../lib/shrinkImage'
 import { useEffect, useState, useRef } from 'react'
 import { useRouter } from 'next/navigation'
 import { supabase } from '../../supabase'
@@ -272,10 +273,11 @@ async function loadEvents(orgName: string) {
     if (file.size > 2 * 1024 * 1024) { setError('Logo must be under 2MB'); return }
     setUploadingLogo(true)
     setError('')
-    const ext = file.name.split('.').pop()
+    const small = await shrinkImage(file, 400)
+    const ext = small.ext
     const fileName = `${org.id}.${ext}`
     const { error: uploadError } = await supabase.storage
-      .from('org-logos').upload(fileName, file, { upsert: true })
+      .from('org-logos').upload(fileName, small.file, { upsert: true, contentType: small.contentType, cacheControl: IMAGE_CACHE })
     if (uploadError) { setError('Logo upload failed: ' + uploadError.message); setUploadingLogo(false); return }
     const { data: { publicUrl } } = supabase.storage.from('org-logos').getPublicUrl(fileName)
     const { error: updateError } = await supabase
@@ -320,10 +322,11 @@ async function loadEvents(orgName: string) {
     if (!file) return
     if (file.size > 5 * 1024 * 1024) { setEventError('Image must be under 5MB'); return }
     setEventImageUploading(true)
-    const ext = file.name.split('.').pop()
+    const small = await shrinkImage(file, 1400)
+    const ext = small.ext
     const fileName = `${Date.now()}.${ext}`
     const { error: uploadError } = await supabase.storage
-      .from('event-images').upload(fileName, file, { upsert: true })
+      .from('event-images').upload(fileName, small.file, { upsert: true, contentType: small.contentType, cacheControl: IMAGE_CACHE })
     if (uploadError) { setEventError('Upload failed'); setEventImageUploading(false); return }
     const { data: { publicUrl } } = supabase.storage.from('event-images').getPublicUrl(fileName)
     setEventImageUrl(publicUrl)
@@ -335,10 +338,11 @@ async function handleBannerUpload(e: React.ChangeEvent<HTMLInputElement>) {
   if (file.size > 5 * 1024 * 1024) { setError('Banner must be under 5MB'); return }
   setUploadingBanner(true)
   setError('')
-  const ext = file.name.split('.').pop()
+  const small = await shrinkImage(file, 1600)   // a wide banner, not a logo
+  const ext = small.ext
   const fileName = `banner-${org.id}.${ext}`
   const { error: uploadError } = await supabase.storage
-    .from('org-logos').upload(fileName, file, { upsert: true })
+    .from('org-logos').upload(fileName, small.file, { upsert: true, contentType: small.contentType, cacheControl: IMAGE_CACHE })
   if (uploadError) { setError('Banner upload failed: ' + uploadError.message); setUploadingBanner(false); return }
   const { data: { publicUrl } } = supabase.storage.from('org-logos').getPublicUrl(fileName)
   const { error: updateError } = await supabase

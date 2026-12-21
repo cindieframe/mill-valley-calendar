@@ -1,5 +1,6 @@
 'use client'
 
+import { shrinkImage, IMAGE_CACHE } from '../../lib/shrinkImage'
 import { useState, useEffect, Suspense } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { supabase } from '../../supabase'
@@ -52,10 +53,11 @@ function OrgSignupInner() {
     if (file.size > 2 * 1024 * 1024) { setError('Logo must be under 2MB'); return }
     setLogoUploading(true)
     setError('')
-    const ext = file.name.split('.').pop()
+    const small = await shrinkImage(file, 400)
+    const ext = small.ext
     const fileName = `signup-${Date.now()}.${ext}`
     const { error: uploadError } = await supabase.storage
-      .from('org-logos').upload(fileName, file, { upsert: true })
+      .from('org-logos').upload(fileName, small.file, { upsert: true, contentType: small.contentType, cacheControl: IMAGE_CACHE })
     if (uploadError) { setError('Logo upload failed: ' + uploadError.message); setLogoUploading(false); return }
     const { data: { publicUrl } } = supabase.storage.from('org-logos').getPublicUrl(fileName)
     setLogoUrl(publicUrl)
