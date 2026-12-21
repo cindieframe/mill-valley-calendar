@@ -8,10 +8,12 @@ import { PROMO_NOTE } from '../../../lib/moderation'
 export const maxDuration = 120
 
 // Admin → Happy hours (Dec 17, 2026). One route, by action:
-//   list   { town }                  saved places and their happy hours
-//   places { town }                  bars, restaurants, breweries, wineries in a town (Google)
+//   list   { town }                  the town's places and their happy hours
+//   places { town }                  find bars, restaurants, breweries, wineries (Google) and
+//                                    add the new ones to the list as "to check" (Dec 21)
 //   find   { placeId | website, name, town }  read the place's website — preview, saves nothing
 //   save   { place, items }          save (replaces that place's happy hours)
+//   mark   { placeId, state }        'not_bar' (café, bakery…) or back to 'to_check'
 //   delete { placeId }               remove a saved place and its happy hours
 //   seeds  {}                        drink/food specials rejected from event sources (to add by hand)
 
@@ -26,7 +28,7 @@ export async function POST(request: NextRequest) {
   switch (body.action) {
     case 'list': {
       const { data, error } = await db.from('hh_places')
-        .select('id, name, town, address, website, google_place_id, read_url, last_checked_at, note, happy_hours(id, days, start_time, end_time, deal, tags, status)')
+        .select('id, name, town, address, website, google_place_id, read_url, last_checked_at, note, state, kinds, happy_hours(id, days, start_time, end_time, deal, tags, status)')
         .eq('town', String(body.town || '')).order('name')
       if (error) return NextResponse.json({ error: error.message }, { status: 500 })
       return NextResponse.json({ places: data || [] })
@@ -52,13 +54,22 @@ export async function POST(request: NextRequest) {
           }
         } catch { failure = 'request failed' }
       }))
-      const { data: saved } = await db.from('hh_places').select('google_place_id, name, note, happy_hours(id)').eq('town', town)
-      const savedBy = new Map((saved || []).map((s: any) => [s.google_place_id || s.name.toLowerCase(), s]))
-      const places = [...seen.values()].map(p => {
-        const s: any = savedBy.get(p.placeId) || savedBy.get(p.name.toLowerCase())
-        return { ...p, saved: s ? (s.happy_hours?.length ? `Saved · ${s.happy_hours.length} happy hour${s.happy_hours.length > 1 ? 's' : ''}` : (s.note || 'Checked · none')) : null }
-      }).sort((a, b) => Number(!!a.saved) - Number(!!b.saved) || a.name.localeCompare(b.name))
-      return NextResponse.json({ places, failure })
+      // Keep every place on the town's permanent list; only new ones are added.
+      const { data: known, error: knownError } = await db.from('hh_places').select('google_place_id, name').eq('town', town)
+      if (knownError) return NextResponse.json({ error: knownError.message }, { status: 500 })
+      const ids = new Set((known || []).map(k => k.google_place_id).filter(Boolean))
+      const names = new Set((known || []).map(k => k.name.toLowerCase()))
+      const fresh: { name: string; town: string; address: string; google_place_id: string; kinds: string[]; state: string }[] = []
+      for (const p of seen.values()) {
+        if (ids.has(p.placeId) || names.has(p.name.toLowerCase())) continue
+        names.add(p.name.toLowerCase())
+        fresh.push({ name: p.name, town, address: p.address, google_place_id: p.placeId, kinds: p.types.filter(t => ['bar', 'restaurant', 'cafe', 'bakery', 'night_club', 'liquor_store', 'meal_takeaway'].includes(t)), state: 'to_check' })
+      }
+      if (fresh.length) {
+        const { error } = await db.from('hh_places').upsert(fresh, { onConflict: 'google_place_id', ignoreDuplicates: true })
+        if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+      }
+      return NextResponse.json({ found: seen.size, added: fresh.length, failure })
     }
 
     case 'find': {
@@ -85,7 +96,7 @@ export async function POST(request: NextRequest) {
       const row = {
         name: String(p.name).trim(), town: p.town, address: p.address || null, website: p.website || null,
         google_place_id: p.googlePlaceId || null, read_url: p.readUrl || null,
-        last_checked_at: new Date().toISOString(), note: items.length ? null : (p.note || 'No happy hour found'),
+        last_checked_at: new Date().toISOString(), note: items.length ? null : (p.note || 'No happy hour found'), state: 'checked',
       }
       // Same Google place, or same name in the same town → update it.
       let existing: { id: number } | null = null
@@ -103,6 +114,14 @@ export async function POST(request: NextRequest) {
       }
       const sent = Array.isArray(body.items) ? body.items.length : 0
       return NextResponse.json({ ok: true, placeId, count: items.length, dropped: sent - items.length })
+    }
+
+    case 'mark': {
+      const state = String(body.state)
+      if (!['not_bar', 'to_check'].includes(state)) return NextResponse.json({ error: 'Unknown state' }, { status: 400 })
+      const { error } = await db.from('hh_places').update({ state }).eq('id', Number(body.placeId))
+      if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+      return NextResponse.json({ ok: true })
     }
 
     case 'delete': {

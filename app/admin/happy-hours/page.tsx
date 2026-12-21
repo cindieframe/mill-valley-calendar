@@ -2,9 +2,11 @@
 
 // Admin → Happy hours (townstir.com/admin/happy-hours). Super admin only. Part 1 of
 // the happy hours page (Dec 17, 2026): collecting the data before anything is public.
-// Find bars, restaurants, breweries and wineries in a town (Google), read each
-// place's own website for its happy hour (preview — nothing is saved until you click
-// Save), fix anything by hand, or add a place by hand. /api/admin/happy-hours.
+// Each town has one permanent list of places (Dec 21): "Find new places" adds the
+// bars, restaurants, breweries and wineries Google knows (marked "To check"); each
+// place then shows its happy hour, "Checked: none" with the date, or "Not a bar".
+// Reading a website is a preview — nothing is saved until you click Save.
+// /api/admin/happy-hours.
 
 import { useEffect, useState } from 'react'
 import { supabase } from '../../supabase'
@@ -15,9 +17,10 @@ const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 const TAGS = ['beer', 'wine', 'cocktails', 'food']
 type Item = { days: string[]; start_time: string; end_time: string | null; deal: string; tags: string[] }
 type Place = { name: string; town: string; address: string | null; website: string | null; googlePlaceId: string | null; readUrl?: string | null; note?: string }
-type Saved = { id: number; name: string; town: string; address: string | null; website: string | null; google_place_id: string | null; read_url: string | null; last_checked_at: string | null; note: string | null; happy_hours: (Item & { id: number })[] }
-type Found = { placeId: string; name: string; address: string; types: string[]; saved: string | null }
-type Draft = { place: Place; items: Item[]; note: string }
+type State = 'to_check' | 'checked' | 'not_bar'
+type Saved = { id: number; name: string; town: string; address: string | null; website: string | null; google_place_id: string | null; read_url: string | null; last_checked_at: string | null; note: string | null; state: State; kinds: string[]; happy_hours: (Item & { id: number })[] }
+type Draft = { key: string; place: Place; items: Item[]; note: string }
+type Tab = 'to_check' | 'with' | 'none' | 'not_bar' | 'all'
 
 const box: React.CSSProperties = { background: '#fff', borderRadius: 12, padding: '20px 24px', marginBottom: 16, border: '1px solid #e5e7eb' }
 const btn = (primary = false): React.CSSProperties => ({ padding: '8px 14px', borderRadius: 8, fontSize: 14, fontWeight: 600, cursor: 'pointer', border: primary ? 'none' : '1px solid #d0d6db', background: primary ? '#1a3d2b' : '#fff', color: primary ? '#fff' : '#1a2530' })
@@ -37,12 +40,13 @@ export default function HappyHoursAdmin() {
   const [authLoading, setAuthLoading] = useState(true)
   const [towns, setTowns] = useState<string[]>([])
   const [town, setTown] = useState('Mill Valley')
-  const [saved, setSaved] = useState<Saved[]>([])
-  const [found, setFound] = useState<Found[] | null>(null)
+  const [places, setPlaces] = useState<Saved[]>([])
+  const [tab, setTab] = useState<Tab>('to_check')
   const [finding, setFinding] = useState(false)
-  const [reading, setReading] = useState<string | null>(null)       // place id being read
+  const [reading, setReading] = useState<string | null>(null)       // row key being read
   const [draft, setDraft] = useState<Draft | null>(null)
   const [seeds, setSeeds] = useState<{ id: number; title: string; organization: string; town: string; description: string | null }[]>([])
+  const [message, setMessage] = useState('')
   const [error, setError] = useState('')
 
   useEffect(() => {
@@ -58,30 +62,47 @@ export default function HappyHoursAdmin() {
     })()
   }, [])
 
-  useEffect(() => { if (authed) { loadSaved(); setFound(null); setDraft(null) } }, [authed, town])
+  useEffect(() => { if (authed) { setDraft(null); setMessage(''); loadPlaces(true) } }, [authed, town])
   useEffect(() => { if (authed) call('seeds').then(d => setSeeds(d.seeds || [])).catch(() => {}) }, [authed])
 
-  async function loadSaved() {
-    try { setSaved((await call('list', { town })).places) } catch (e) { setError(String(e)) }
+  async function loadPlaces(pickTab = false) {
+    try {
+      const list: Saved[] = (await call('list', { town })).places
+      setPlaces(list)
+      if (pickTab) setTab(list.some(p => p.state === 'to_check') ? 'to_check' : 'all')
+    } catch (e) { setError(String(e)) }
   }
 
   async function findPlaces() {
-    setFinding(true); setError('')
+    setFinding(true); setError(''); setMessage('')
     try {
       const d = await call('places', { town })
-      setFound(d.places)
       if (d.failure) setError(`Google: ${d.failure}`)
+      setMessage(d.added ? `Added ${d.added} new place${d.added > 1 ? 's' : ''} to check.` : `No new places — all ${d.found} Google found are already on the list.`)
+      await loadPlaces()
+      if (d.added) setTab('to_check')
     } catch (e) { setError(String(e)) }
     setFinding(false)
   }
 
-  async function readPlace(args: { placeId?: string; website?: string; name: string; address?: string | null }, key: string) {
+  async function readPlace(p: Saved) {
+    const key = `p${p.id}`
     setReading(key); setError(''); setDraft(null)
     try {
-      const d = await call('find', { ...args, town })
-      setDraft({ place: { ...d.place, readUrl: d.readUrl, note: d.note }, items: d.items, note: d.note })
+      const d = await call('find', { placeId: p.google_place_id || undefined, website: p.website || undefined, name: p.name, address: p.address, town })
+      const place: Place = { ...d.place, name: p.name, readUrl: d.readUrl, note: d.note }
+      setDraft({ key, place, items: d.items, note: d.note })
     } catch (e) { setError(String(e)) }
     setReading(null)
+  }
+
+  function editPlace(p: Saved) {
+    setDraft({
+      key: `p${p.id}`,
+      place: { name: p.name, town: p.town, address: p.address, website: p.website, googlePlaceId: p.google_place_id, readUrl: p.read_url },
+      items: p.happy_hours.length ? p.happy_hours.map(({ days, start_time, end_time, deal, tags }) => ({ days, start_time, end_time, deal, tags })) : [blankItem()],
+      note: p.note || '',
+    })
   }
 
   async function saveDraft() {
@@ -89,21 +110,32 @@ export default function HappyHoursAdmin() {
     try {
       const r = await call('save', { place: { ...draft.place, note: draft.note }, items: draft.items })
       if (r.dropped > 0) setError(`${r.dropped} time${r.dropped > 1 ? 's were' : ' was'} not saved: each needs at least one day, a start time like 3:00 PM, and a deal.`)
-      setDraft(null); await loadSaved()
-      if (found) setFound(found.map(f => f.placeId === draft.place.googlePlaceId ? { ...f, saved: draft.items.length ? `Saved · ${draft.items.length}` : 'Checked · none' } : f))
+      setDraft(null); await loadPlaces()
     } catch (e) { setError(String(e)) }
   }
 
+  async function mark(p: Saved, state: 'not_bar' | 'to_check') {
+    try { await call('mark', { placeId: p.id, state }); await loadPlaces() } catch (e) { setError(String(e)) }
+  }
+
   async function remove(p: Saved) {
-    if (!confirm(`Remove ${p.name} and its happy hours?`)) return
-    try { await call('delete', { placeId: p.id }); await loadSaved() } catch (e) { setError(String(e)) }
+    if (!confirm(`Remove ${p.name} and its happy hours? It comes back as "To check" if Find new places finds it again — use "Not a bar" to keep it off.`)) return
+    try { await call('delete', { placeId: p.id }); await loadPlaces() } catch (e) { setError(String(e)) }
   }
 
   if (authLoading) return <div style={{ padding: 40 }}>Loading…</div>
   if (!authed) return <div style={{ padding: 40 }}>Super admin only.</div>
 
-  const withHH = saved.filter(p => p.happy_hours.length)
-  const without = saved.filter(p => !p.happy_hours.length)
+  const groups: Record<Tab, Saved[]> = {
+    to_check: places.filter(p => p.state === 'to_check'),
+    with: places.filter(p => p.state !== 'not_bar' && p.happy_hours.length > 0),
+    none: places.filter(p => p.state === 'checked' && !p.happy_hours.length),
+    not_bar: places.filter(p => p.state === 'not_bar'),
+    all: places,
+  }
+  const tabs: [Tab, string][] = [['to_check', 'To check'], ['with', 'Happy hours'], ['none', 'Checked: none'], ['not_bar', 'Not a bar'], ['all', 'All']]
+  const shown = groups[tab]
+  const when = (iso: string | null) => iso ? new Date(iso).toLocaleDateString('en-US', { timeZone: 'America/Los_Angeles', month: 'short', day: 'numeric', year: 'numeric' }) : ''
 
   return (
     <div style={{ minHeight: '100vh', background: '#f2f3f5' }}>
@@ -111,7 +143,7 @@ export default function HappyHoursAdmin() {
       <div style={{ maxWidth: 980, margin: '0 auto', padding: '28px 20px' }}>
         <h1 style={{ fontSize: 24, fontWeight: 700, margin: '0 0 4px' }}>Happy hours</h1>
         <p style={{ fontSize: 14, color: '#4b5563', margin: '0 0 18px', lineHeight: 1.6 }}>
-          Collecting happy hours and weekly food and drink specials. Nothing here is public yet.
+          Every bar and restaurant in a town, and what each one has. Nothing here is public yet.
           Reading a place’s website costs about 0.2¢; nothing is saved until you click Save.
         </p>
 
@@ -121,53 +153,55 @@ export default function HappyHoursAdmin() {
               {towns.map(t => <option key={t}>{t}</option>)}
             </select>
           </label>
-          <span style={{ fontSize: 14, color: '#4b5563' }}>{withHH.length} places with happy hours · {without.length} checked, none found</span>
+          <span style={{ fontSize: 14, color: '#4b5563' }}>
+            {places.length} places · {groups.with.length} with happy hours · {groups.none.length} none · {groups.to_check.length} to check
+          </span>
           <span style={{ flex: 1 }} />
-          <button style={btn()} onClick={() => setDraft({ place: { name: '', town, address: null, website: null, googlePlaceId: null }, items: [blankItem()], note: '' })}>Add by hand</button>
-          <button style={btn(true)} disabled={finding} onClick={findPlaces}>{finding ? 'Finding…' : `Find bars & restaurants in ${town}`}</button>
+          <button style={btn()} onClick={() => setDraft({ key: 'new', place: { name: '', town, address: null, website: null, googlePlaceId: null }, items: [blankItem()], note: '' })}>Add by hand</button>
+          <button style={btn(true)} disabled={finding} onClick={findPlaces}>{finding ? 'Finding…' : 'Find new places'}</button>
         </div>
 
         {error && <div style={{ ...box, color: '#b91c1c', fontSize: 14 }}>{error}</div>}
+        {message && <div style={{ ...box, color: '#1a3d2b', fontSize: 14 }}>{message}</div>}
 
-        {draft && <Editor draft={draft} setDraft={setDraft} onSave={saveDraft} onCancel={() => setDraft(null)} />}
-
-        {found && (
-          <div style={box}>
-            <h2 style={{ fontSize: 17, fontWeight: 600, margin: '0 0 10px' }}>{found.length} places in {town}</h2>
-            {found.map(f => (
-              <div key={f.placeId} style={{ display: 'flex', gap: 12, alignItems: 'center', padding: '10px 0', borderTop: '1px solid #f0f1f3', fontSize: 14 }}>
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ fontWeight: 600 }}>{f.name}</div>
-                  <div style={{ color: '#6b7280', fontSize: 13 }}>{f.address}</div>
-                </div>
-                {f.saved && <span style={{ fontSize: 13, color: '#3a7d44' }}>{f.saved}</span>}
-                <button style={btn(!f.saved)} disabled={reading === f.placeId} onClick={() => readPlace({ placeId: f.placeId, name: f.name, address: f.address }, f.placeId)}>
-                  {reading === f.placeId ? 'Reading…' : f.saved ? 'Read again' : 'Find happy hour'}
-                </button>
-              </div>
-            ))}
-          </div>
-        )}
+        {draft?.key === 'new' && <Editor draft={draft} setDraft={setDraft} onSave={saveDraft} onCancel={() => setDraft(null)} />}
 
         <div style={box}>
-          <h2 style={{ fontSize: 17, fontWeight: 600, margin: '0 0 10px' }}>Saved in {town}</h2>
-          {!saved.length && <p style={{ fontSize: 14, color: '#6b7280', margin: 0 }}>Nothing yet. Click “Find bars & restaurants” to start.</p>}
-          {[...withHH, ...without].map(p => (
-            <div key={p.id} style={{ padding: '12px 0', borderTop: '1px solid #f0f1f3', fontSize: 14 }}>
-              <div style={{ display: 'flex', gap: 10, alignItems: 'baseline', flexWrap: 'wrap' }}>
-                <strong style={{ fontSize: 15 }}>{p.name}</strong>
-                {p.website && <a href={p.read_url || p.website} target="_blank" rel="noopener noreferrer" style={{ fontSize: 13, color: '#1a3d2b' }}>website</a>}
-                <span style={{ fontSize: 12, color: '#9ca3af' }}>{p.last_checked_at ? `checked ${new Date(p.last_checked_at).toLocaleDateString('en-US', { timeZone: 'America/Los_Angeles', month: 'short', day: 'numeric' })}` : ''}</span>
-                <span style={{ flex: 1 }} />
-                <button style={btn()} onClick={() => setDraft({ place: { name: p.name, town: p.town, address: p.address, website: p.website, googlePlaceId: p.google_place_id, readUrl: p.read_url }, items: p.happy_hours.map(({ days, start_time, end_time, deal, tags }) => ({ days, start_time, end_time, deal, tags })), note: p.note || '' })}>Edit</button>
-                {p.website && <button style={btn()} disabled={reading === `s${p.id}`} onClick={() => readPlace({ website: p.website!, name: p.name, address: p.address, placeId: p.google_place_id || undefined }, `s${p.id}`)}>{reading === `s${p.id}` ? 'Reading…' : 'Read again'}</button>}
-                <button style={{ ...btn(), color: '#b91c1c' }} onClick={() => remove(p)}>Remove</button>
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 6 }}>
+            {tabs.map(([t, label]) => (
+              <button key={t} onClick={() => setTab(t)} style={{ ...btn(tab === t), padding: '6px 12px', fontSize: 13 }}>{label} ({groups[t].length})</button>
+            ))}
+          </div>
+          {!places.length && <p style={{ fontSize: 14, color: '#6b7280', margin: '10px 0 0' }}>No places yet. Click “Find new places” to start.</p>}
+          {places.length > 0 && !shown.length && <p style={{ fontSize: 14, color: '#6b7280', margin: '10px 0 0' }}>None.</p>}
+          {shown.map(p => {
+            const key = `p${p.id}`
+            const status = p.state === 'not_bar' ? 'Not a bar'
+              : p.state === 'to_check' ? 'To check'
+              : p.happy_hours.length ? null
+              : `Checked ${when(p.last_checked_at)}: ${p.note || 'no happy hour found'}`
+            return (
+              <div key={p.id} style={{ padding: '12px 0', borderTop: '1px solid #f0f1f3', fontSize: 14 }}>
+                <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+                  <div style={{ flex: '1 1 260px', minWidth: 0 }}>
+                    <strong style={{ fontSize: 15 }}>{p.name}</strong>
+                    {p.website && <a href={p.read_url || p.website} target="_blank" rel="noopener noreferrer" style={{ fontSize: 13, color: '#1a3d2b', marginLeft: 8 }}>website</a>}
+                    {p.address && <div style={{ color: '#6b7280', fontSize: 13 }}>{p.address}{p.kinds?.length ? ` · ${p.kinds.join(', ').replace(/_/g, ' ')}` : ''}</div>}
+                  </div>
+                  {p.state === 'to_check' && <button style={btn(true)} disabled={reading === key} onClick={() => readPlace(p)}>{reading === key ? 'Reading…' : 'Find happy hour'}</button>}
+                  {p.state === 'checked' && <button style={btn()} disabled={reading === key} onClick={() => readPlace(p)}>{reading === key ? 'Reading…' : 'Read again'}</button>}
+                  {p.state !== 'not_bar' && <button style={btn()} onClick={() => editPlace(p)}>{p.happy_hours.length ? 'Edit' : 'Add by hand'}</button>}
+                  {p.state !== 'not_bar' && !p.happy_hours.length && <button style={btn()} onClick={() => mark(p, 'not_bar')}>Not a bar</button>}
+                  {p.state === 'not_bar' && <button style={btn()} onClick={() => mark(p, 'to_check')}>Undo</button>}
+                  <button style={{ ...btn(), color: '#b91c1c' }} onClick={() => remove(p)}>Remove</button>
+                </div>
+                {p.happy_hours.map(h => <div key={h.id} style={{ marginTop: 4, color: '#374151' }}><strong>{daysLabel(h.days)} · {timeLabel(h)}</strong> — {h.deal} {h.tags.length > 0 && <span style={{ color: '#6b7280' }}>({h.tags.join(', ')})</span>}</div>)}
+                {p.happy_hours.length > 0 && p.last_checked_at && <div style={{ marginTop: 2, fontSize: 12, color: '#9ca3af' }}>Checked {when(p.last_checked_at)}</div>}
+                {status && <div style={{ marginTop: 4, color: '#9ca3af' }}>{status}</div>}
+                {draft?.key === key && <div style={{ marginTop: 10 }}><Editor draft={draft} setDraft={setDraft} onSave={saveDraft} onCancel={() => setDraft(null)} /></div>}
               </div>
-              {p.happy_hours.length
-                ? p.happy_hours.map(h => <div key={h.id} style={{ marginTop: 4, color: '#374151' }}><strong>{daysLabel(h.days)} · {timeLabel(h)}</strong> — {h.deal} {h.tags.length > 0 && <span style={{ color: '#6b7280' }}>({h.tags.join(', ')})</span>}</div>)
-                : <div style={{ marginTop: 4, color: '#9ca3af' }}>{p.note || 'No happy hour found'}</div>}
-            </div>
-          ))}
+            )
+          })}
         </div>
 
         {seeds.length > 0 && (
@@ -177,7 +211,7 @@ export default function HappyHoursAdmin() {
             {seeds.map(s => (
               <div key={s.id} style={{ display: 'flex', gap: 12, alignItems: 'center', padding: '8px 0', borderTop: '1px solid #f0f1f3', fontSize: 14 }}>
                 <div style={{ flex: 1 }}><strong>{s.title}</strong> · {s.organization} · {s.town}{s.description && <div style={{ color: '#6b7280', fontSize: 13 }}>{s.description.slice(0, 160)}</div>}</div>
-                <button style={btn()} onClick={() => { setTown(s.town); setDraft({ place: { name: s.organization, town: s.town, address: null, website: null, googlePlaceId: null }, items: [{ ...blankItem(), deal: s.description?.slice(0, 120) || s.title }], note: '' }) }}>Add</button>
+                <button style={btn()} onClick={() => { setTown(s.town); setTimeout(() => setDraft({ key: 'new', place: { name: s.organization, town: s.town, address: null, website: null, googlePlaceId: null }, items: [{ ...blankItem(), deal: s.description?.slice(0, 120) || s.title }], note: '' }), 0); window.scrollTo({ top: 0, behavior: 'smooth' }) }}>Add</button>
               </div>
             ))}
           </div>
@@ -217,7 +251,7 @@ function Editor({ draft, setDraft, onSave, onCancel }: { draft: Draft; setDraft:
           </div>
         </div>
       ))}
-      {!draft.items.length && <p style={{ fontSize: 14, color: '#6b7280' }}>No happy hour found. Save to remember this place was checked, or add one by hand.</p>}
+      {!draft.items.length && <p style={{ fontSize: 14, color: '#6b7280' }}>No happy hour found. Click Save to mark this place “Checked: none”, or “+ Add a time” to type one in.</p>}
       <div style={{ display: 'flex', gap: 10, marginTop: 12 }}>
         <button style={btn()} onClick={() => setDraft({ ...draft, items: [...draft.items, blankItem()] })}>+ Add a time</button>
         <span style={{ flex: 1 }} />

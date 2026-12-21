@@ -4,10 +4,12 @@ import { pageText } from './eventDetails'
 import { logAiUsage } from './aiUsage'
 
 // Reading a place's happy hour from its own website (Dec 17, 2026).
-// 1. Find the page: the address given, or a link on it whose text or address says
-//    "happy hour" (else "specials", "bar", "menu").
-// 2. Read it (a real browser for pages that load with JavaScript — readPage).
-// 3. A small AI model turns the text around "happy hour" into days, times and deal.
+// 1. Read the home page and up to 4 links on it whose text or address says
+//    "happy hour" (else "specials", "bar"/"drinks", "menu") — readPage, a real
+//    browser for pages that load with JavaScript.
+// 2. Keep only the lines that look like a happy hour or weekly special
+//    (specialsText, below). No AI when there are none.
+// 3. A small AI model turns those lines into days, times and deal.
 //    About 0.2¢ per place. Nothing is saved here: the admin page shows the result first.
 
 const HH_MODEL = 'claude-haiku-4-5-20251001'
@@ -18,7 +20,7 @@ const TAGS = ['beer', 'wine', 'cocktails', 'food'] as const
 export type HappyHourItem = { days: string[]; start_time: string; end_time: string | null; deal: string; tags: string[] }
 export type HappyHourRead = { readUrl: string | null; items: HappyHourItem[]; note: string }
 
-const LINK_WORDS: [RegExp, number][] = [[/happy[\s-]*hour/i, 3], [/special/i, 2], [/\bbar\b|drinks|cocktail/i, 1], [/menu/i, 1]]
+const LINK_WORDS: [RegExp, number][] = [[/happy[\s-]*hour/i, 3], [/special/i, 2], [/\bbar\b|drinks|cocktail/i, 1], [/menu|\bfood\b/i, 1]]
 
 function candidateLinks(html: string, base: string): { url: string; score: number }[] {
   const out = new Map<string, number>()
@@ -37,51 +39,73 @@ function candidateLinks(html: string, base: string): { url: string; score: numbe
   return [...out].map(([url, score]) => ({ url, score })).sort((a, b) => b.score - a.score)
 }
 
-/** Text near the words "happy hour" (or the whole page when it never says so). */
-function aroundHappyHour(text: string): string | null {
-  const re = /happy[\s-]*hours?|aperitivo|apr[eè]s|early bird|bar specials?|taco tuesday|wine wednesday|industry night/gi
-  const hits = [...text.matchAll(re)].map(m => m.index || 0)
-  if (!hits.length) return null
-  const parts: string[] = []
-  let lastEnd = -1
-  for (const at of hits) {
-    const start = Math.max(0, at - 600), end = Math.min(text.length, at + 1600)
-    if (start <= lastEnd) { parts[parts.length - 1] += text.slice(lastEnd, end); lastEnd = end; continue }
-    parts.push(text.slice(start, end)); lastEnd = end
-  }
-  return parts.join('\n…\n').slice(0, 9000)
+// What a happy hour looks like (Dec 21, 2026). Places name theirs anything —
+// "Oyster Hour", "Social Hour", "Taco Tuesday" — so besides the common names, a line
+// counts when it has a day (or "daily"), a time and either "<word> hour" or deal
+// words ($1, half-price, % off…). Opening hours have no deal words, so they don't count.
+const NAMED = /happy[\s-]*hours?|aperitivo|apr[eè]s|early bird|bar specials?|taco tuesday|wine wednesday|industry night/i
+const DAY = /\b(mon|tue|tues|wed|thu|thur|thurs|fri|sat|sun)\b|\b(mon|tues|wednes|thurs|fri|satur|sun)days?\b|\bdaily\b|every\s*day|\bweekdays?\b|\bweeknights?\b|\bnightly\b/i
+const TIME = /\b\d{1,2}(:\d{2})?\s*(a\.?m\.?|p\.?m\.?)(?![a-z])|\b\d{1,2}(:\d{2})?\s*(-|–|—|to|until)\s*\d{1,2}(:\d{2})?\b|\buntil close\b/i
+const DEAL = /\$\s?\d|half[\s-]*(price|off)|\d+\s*%\s*off|\$?\d+\s*off\b|\bdollar\b|\bdeals?\b|\bdiscount|\bbogo\b|two[\s-]for[\s-]one|2[\s-]for[\s-]1|\bspecials?\b/i
+const NOT_A_DEAL_HOUR = new Set(['opening', 'business', 'office', 'kitchen', 'store', 'an', 'one', 'per', 'half', 'the', 'every', 'each', 'last', 'first', 'rush', 'lunch', 'dinner', 'brunch', 'service'])
+
+function namedHour(line: string): boolean {
+  for (const m of line.matchAll(/\b([a-z]+)\s+hour\b/gi)) if (!NOT_A_DEAL_HOUR.has(m[1].toLowerCase())) return true
+  return false
+}
+
+/** True when a line reads like a happy hour or weekly special. Exported for tests. */
+export function looksLikeSpecial(line: string): boolean {
+  if (NAMED.test(line)) return true
+  if (line.length > 600) return false
+  return DAY.test(line) && TIME.test(line) && (namedHour(line) || DEAL.test(line))
+}
+
+/** The parts of a page that read like happy hours or weekly specials, with a little
+ *  text around each (the deal is often on the next line); null when there are none. */
+export function specialsText(text: string): string | null {
+  const lines = text.split(/\n+/).map(l => l.trim()).filter(Boolean)
+  const keep = new Set<number>()
+  lines.forEach((line, i) => {
+    if (!looksLikeSpecial(line)) return
+    for (let j = Math.max(0, i - 2); j <= Math.min(lines.length - 1, i + 6); j++) keep.add(j)
+  })
+  if (!keep.size) return null
+  const out: string[] = []
+  let last = -2
+  for (const i of [...keep].sort((a, b) => a - b)) { if (i > last + 1 && out.length) out.push('…'); out.push(lines[i]); last = i }
+  return out.join('\n').slice(0, 6000)
 }
 
 export async function readHappyHour(place: { name: string; website: string }): Promise<HappyHourRead> {
   const first = await readPage(place.website)
   if (!first.ok) return { readUrl: null, items: [], note: `Couldn’t open the website (${first.problem}).` }
 
-  // The home page first, then its best "happy hour"/specials/menu links, until one mentions it.
-  const tried: string[] = []
-  let found: { url: string; text: string } | null = null
-  const homeText = pageText(first.html)
-  const near = aroundHappyHour(homeText)
-  tried.push(place.website)
-  if (near) found = { url: place.website, text: near }
-  if (!found) {
-    for (const link of candidateLinks(first.html, place.website).slice(0, 4)) {
-      const page = await readPage(link.url)
-      tried.push(link.url)
-      if (!page.ok) continue
-      const t = aroundHappyHour(pageText(page.html))
-      if (t) { found = { url: link.url, text: t }; break }
-    }
+  // The home page and its best "happy hour" / specials / bar / menu links (up to 4).
+  // Reading pages costs nothing; everything that looks like a special goes to the AI
+  // in one call.
+  const pages: { url: string; text: string }[] = []
+  const tried = [place.website]
+  const homeText = specialsText(pageText(first.html))
+  if (homeText) pages.push({ url: place.website, text: homeText })
+  for (const link of candidateLinks(first.html, place.website).slice(0, 4)) {
+    const page = await readPage(link.url)
+    tried.push(link.url)
+    if (!page.ok) continue
+    const t = specialsText(pageText(page.html))
+    if (t && !pages.some(p => p.text === t)) pages.push({ url: link.url, text: t })
   }
-  if (!found) return { readUrl: null, items: [], note: `No happy hour mentioned on the website (checked ${tried.length} page${tried.length > 1 ? 's' : ''}).` }
+  if (!pages.length) return { readUrl: null, items: [], note: `No happy hour or weekly special on the website (checked ${tried.length} page${tried.length > 1 ? 's' : ''}).` }
+  const found = { url: pages[0].url, text: pages.map(p => `[Page: ${p.url}]\n${p.text}`).join('\n\n').slice(0, 9000) }
 
-  const prompt = `Below is text from the website of ${place.name}, a bar or restaurant. List its regular happy hours and other standing weekly specials (e.g. "Taco Tuesday").
+  const prompt = `Below is text from the website of ${place.name}, a bar or restaurant. List its regular happy hours and other standing weekly specials. They often have their own names — "Oyster Hour", "Social Hour", "Taco Tuesday", "Wine Wednesday" — and all of those count.
 
 Rules:
 - Only what the text states. Never guess days or times.
 - One entry per distinct time window. days: from ${DAYS.join(', ')}. start_time / end_time like "3:00 PM"; end_time "Close" if it runs to close; null if not stated.
-- deal: a short plain summary of the specials (under 120 characters), e.g. "$2 off draft beer and wine by the glass, half-price oysters".
+- deal: a short plain summary of the specials (under 120 characters), keeping its name and any limits, e.g. "One Dollar Oyster Hour: $1 oysters (limit 24), not on holidays".
 - tags: any of ${TAGS.join(', ')} that apply.
-- Ignore one-time events, private parties and holiday hours.
+- Ignore opening hours, one-time events, private parties and holiday hours.
 - If the text has no regular happy hour or weekly special with days and a start time, answer [].
 
 Reply with a JSON array only:
@@ -95,7 +119,7 @@ ${found.text}`
     const reply = res.content[0]?.type === 'text' ? res.content[0].text : '[]'
     const parsed = JSON.parse(reply.slice(reply.indexOf('['), reply.lastIndexOf(']') + 1) || '[]')
     const items = (Array.isArray(parsed) ? parsed : []).map(cleanItem).filter((i): i is HappyHourItem => !!i)
-    return { readUrl: found.url, items, note: items.length ? `Found on ${found.url}` : `The website mentions a happy hour but gives no days and times (${found.url}).` }
+    return { readUrl: found.url, items, note: items.length ? `Found on ${pages.map(p => p.url).join(', ')}` : `The website mentions specials but gives no regular days and times (${found.url}).` }
   } catch (err) {
     return { readUrl: found.url, items: [], note: `Reading failed: ${err instanceof Error ? err.message : String(err)}` }
   }
