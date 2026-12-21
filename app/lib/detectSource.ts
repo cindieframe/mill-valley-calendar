@@ -348,7 +348,7 @@ export function methodLabel(method: string): string {
 // A site that blocks automated visitors shows a "checking your browser" screen
 // instead of its calendar (Book Passage). Saying so tells a blocked site apart
 // from one that really lists nothing.
-const BLOCK_PAGE = /just a moment|checking your browser|verify(ing)? you are (a )?human|attention required|access denied|are you a robot|captcha|cloudflare|ddos protection|request blocked|forbidden/i
+export const BLOCK_PAGE = /just a moment|checking your browser|verify(ing)? you are (a )?human|attention required|access denied|are you a robot|captcha|cloudflare|ddos protection|request blocked|forbidden/i
 
 export function whatPageShowed(html: string): string {
   const title = (html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] || '').replace(/\s+/g, ' ').trim()

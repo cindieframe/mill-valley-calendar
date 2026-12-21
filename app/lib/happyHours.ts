@@ -1,5 +1,6 @@
 import Anthropic from '@anthropic-ai/sdk'
 import { readPage } from './pageReader'
+import { BLOCK_PAGE } from './detectSource'
 import { pageText } from './eventDetails'
 import { logAiUsage } from './aiUsage'
 
@@ -20,7 +21,7 @@ const TAGS = ['beer', 'wine', 'cocktails', 'food'] as const
 export type HappyHourItem = { days: string[]; start_time: string; end_time: string | null; deal: string; tags: string[] }
 export type HappyHourRead = { readUrl: string | null; items: HappyHourItem[]; note: string }
 
-const LINK_WORDS: [RegExp, number][] = [[/happy[\s-]*hour/i, 3], [/special/i, 2], [/\bbar\b|drinks|cocktail/i, 1], [/menu|\bfood\b/i, 1]]
+const LINK_WORDS: [RegExp, number][] = [[/happy[\s-]*hour/i, 3], [/special/i, 2], [/\bbar\b|drinks|cocktail/i, 1], [/menu|\bfood\b/i, 1], [/\.pdf(\?|$)/i, 1]]
 
 function candidateLinks(html: string, base: string): { url: string; score: number }[] {
   const out = new Map<string, number>()
@@ -91,22 +92,58 @@ export function specialsText(text: string): string | null {
 
 export { candidateLinks }
 
+/** A page's text: PDFs (menus, happy hour flyers) are read as documents. */
+async function readText(url: string, opts: { preferBrowser?: boolean } = {}): Promise<{ ok: true; text: string; html: string; via: string } | { ok: false; problem: string }> {
+  if (/\.pdf(\?|$)/i.test(url)) return readPdf(url)
+  const page = await readPage(url, { datesExpected: false, ...opts })
+  if (!page.ok) return page
+  // A link without ".pdf" can still send a PDF; readPage then holds its raw bytes.
+  if (page.html.startsWith('%PDF')) return readPdf(url)
+  return { ok: true, text: pageText(page.html), html: page.html, via: page.via === 'browserless' ? 'browser' : 'direct' }
+}
+
+async function readPdf(url: string): Promise<{ ok: true; text: string; html: string; via: string } | { ok: false; problem: string }> {
+  try {
+    const res = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0' }, signal: AbortSignal.timeout(20000) })
+    if (!res.ok) return { ok: false, problem: `the PDF answered ${res.status}` }
+    const { extractText, getDocumentProxy } = await import('unpdf')
+    const pdf = await getDocumentProxy(new Uint8Array(await res.arrayBuffer()))
+    const { text } = await extractText(pdf, { mergePages: true })
+    const t = String(text || '').trim()
+    // A PDF that is only a picture has no text to read.
+    if (t.length < 20) return { ok: false, problem: 'the PDF is a picture with no text' }
+    return { ok: true, text: t, html: '', via: 'pdf' }
+  } catch {
+    return { ok: false, problem: 'the PDF couldn’t be read' }
+  }
+}
+
 export async function readHappyHour(place: { name: string; website: string }): Promise<HappyHourRead> {
   let host = ''
   try { host = new URL(place.website).host.replace(/^www\./, '') } catch { return { readUrl: null, items: [], note: `The website address looks wrong (${place.website}). Fix it with Add by hand.` } }
   if (PLATFORM.test(host)) return { readUrl: null, items: [], note: `Google lists ${host} as the website, not the place's own site. Add its happy hour by hand.` }
 
-  const first = await readPage(place.website, { datesExpected: false })
+  let first = await readText(place.website)
   if (!first.ok) return { readUrl: null, items: [], note: `Couldn’t open ${place.website} (${first.problem}).` }
+  let links = candidateLinks(first.html, place.website).slice(0, 4).map(l => l.url)
+  // No menu links in the download: many restaurant sites build their menus with
+  // JavaScript, so look at the page in a real browser once.
+  if (!links.length && first.via === 'direct') {
+    const rendered = await readText(place.website, { preferBrowser: true })
+    if (rendered.ok) { first = rendered; links = candidateLinks(first.html, place.website).slice(0, 4).map(l => l.url) }
+  }
+  const title = (first.html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] || '').replace(/\s+/g, ' ').trim()
+  if (BLOCK_PAGE.test(title) || BLOCK_PAGE.test(first.text.slice(0, 600))) {
+    return { readUrl: null, items: [], note: `${host} blocks automated readers (it showed “${(title || first.text).slice(0, 60)}”). Add its happy hour by hand.` }
+  }
 
-  // The home page and its best "happy hour" / specials / bar / menu links (up to 4);
-  // common menu addresses when it has none. Reading pages costs nothing; everything
+  // The home page and its best "happy hour" / specials / bar / menu / PDF links (up to
+  // 4); common menu addresses when it has none. Reading pages costs nothing; everything
   // that looks like a special goes to the AI in one call.
   const pages: { url: string; text: string }[] = []
-  const tried = [place.website]
-  const homeText = specialsText(pageText(first.html))
+  const log = [`${host} (${first.via}, ${links.length} menu link${links.length === 1 ? '' : 's'})`]
+  const homeText = specialsText(first.text)
   if (homeText) pages.push({ url: place.website, text: homeText })
-  let links = candidateLinks(first.html, place.website).slice(0, 4).map(l => l.url)
   const guessed = !links.length
   if (guessed) {
     // Only addresses that exist (a quick check, so missing pages don't open the browser).
@@ -117,17 +154,15 @@ export async function readHappyHour(place: { name: string; website: string }): P
     links = checks.filter((u): u is string => !!u)
   }
   for (const url of links) {
-    const page = await readPage(url, { datesExpected: false })
-    tried.push(url)
-    if (!page.ok) continue
-    const t = specialsText(pageText(page.html))
+    const page = await readText(url)
+    const short = url.replace(/^https?:\/\/(www\.)?/, '')
+    if (!page.ok) { log.push(`${short} (${page.problem})`); continue }
+    log.push(`${short}${page.via === 'pdf' ? ' (PDF)' : ''}`)
+    const t = specialsText(page.text)
     if (t && !pages.some(p => p.text === t)) pages.push({ url, text: t })
     if (guessed && pages.length) break
   }
-  if (!pages.length) {
-    const shown = tried.map(u => u.replace(/^https?:\/\/(www\.)?/, '')).join(', ')
-    return { readUrl: null, items: [], note: `No happy hour or weekly special found. Pages read: ${shown}.` }
-  }
+  if (!pages.length) return { readUrl: null, items: [], note: `No happy hour or weekly special found. Read: ${log.join('; ')}.` }
   const found = { url: pages[0].url, text: pages.map(p => `[Page: ${p.url}]\n${p.text}`).join('\n\n').slice(0, 9000) }
 
   const prompt = `Below is text from the website of ${place.name}, a bar or restaurant. List its regular happy hours and other standing weekly specials. They often have their own names — "Oyster Hour", "Social Hour", "Taco Tuesday", "Wine Wednesday" — and all of those count.
