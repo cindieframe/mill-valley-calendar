@@ -27,9 +27,12 @@ export type PageFetch =
  * or it shows no event dates at all — many calendars (Revize, BiblioCommons, Wix)
  * load their events with JavaScript after the menus and footer arrive.
  * preferBrowser: the last read of this page needed the browser — go straight there.
+ * datesExpected: false for pages that aren't calendars (a restaurant's menu): the
+ * browser is used only when the download is nearly empty (Dec 21, 2026).
  * Browserless is used only for such pages (its free monthly allowance); no AI cost.
  */
-export async function readPage(url: string, opts: { preferBrowser?: boolean } = {}): Promise<PageFetch> {
+export async function readPage(url: string, opts: { preferBrowser?: boolean; datesExpected?: boolean } = {}): Promise<PageFetch> {
+  const datesExpected = opts.datesExpected !== false
   if (opts.preferBrowser) {
     const rendered = await renderInBrowser(url)
     if (rendered) return { ok: true, html: rendered, via: 'browserless' }
@@ -54,7 +57,7 @@ export async function readPage(url: string, opts: { preferBrowser?: boolean } = 
   }
 
   const visible = stripTags(cleanHtml(html))
-  if (visible.length >= 200 && hasEventDates(visible)) return { ok: true, html, via: 'direct' }
+  if (visible.length >= 200 && (!datesExpected || hasEventDates(visible))) return { ok: true, html, via: 'direct' }
 
   if (!opts.preferBrowser) {
     console.log(`Direct fetch ${problem || (visible.length < 200 ? 'returned little content' : 'shows no event dates')} — trying a browser for:`, url)

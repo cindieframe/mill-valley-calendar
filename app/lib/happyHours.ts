@@ -26,18 +26,27 @@ function candidateLinks(html: string, base: string): { url: string; score: numbe
   const out = new Map<string, number>()
   let host = ''
   try { host = new URL(base).host.replace(/^www\./, '') } catch { return [] }
-  for (const m of html.matchAll(/<a\b[^>]*href=["']([^"'#]+)["'][^>]*>([\s\S]*?)<\/a>/gi)) {
-    const href = m[1]; const text = m[2].replace(/<[^>]+>/g, ' ')
-    if (/\.(png|jpe?g|gif|webp|svg|zip|docx?)(\?|$)/i.test(href) || /^(mailto|tel):/i.test(href)) continue
+  // href="…", href='…' or href=… (no quotes).
+  for (const m of html.matchAll(/<a\b[^>]*?href\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))[^>]*>([\s\S]*?)<\/a>/gi)) {
+    const href = (m[1] ?? m[2] ?? m[3] ?? '').split('#')[0]; const text = m[4].replace(/<[^>]+>/g, ' ')
+    if (!href || /\.(png|jpe?g|gif|webp|svg|zip|docx?)(\?|$)/i.test(href) || /^(mailto|tel|javascript):/i.test(href)) continue
     let url: URL
     try { url = new URL(href, base) } catch { continue }
     if (url.host.replace(/^www\./, '') !== host && !/\.pdf(\?|$)/i.test(url.pathname)) continue
+    if (url.pathname === '/' || url.pathname === '') continue
     const hay = `${text} ${url.pathname}`
     const score = LINK_WORDS.reduce((s, [re, w]) => s + (re.test(hay) ? w : 0), 0)
     if (score > 0) out.set(url.href, Math.max(out.get(url.href) || 0, score))
   }
   return [...out].map(([url, score]) => ({ url, score })).sort((a, b) => b.score - a.score)
 }
+
+// Websites Google sometimes lists that aren't the place's own site.
+const PLATFORM = /(^|\.)(toasttab|resy|opentable|yelp|facebook|instagram|linktr|doordash|ubereats|grubhub|squareup|square\.site|clover|tripadvisor|google)\.(com|ee|site)$/i
+
+// Common addresses for menus and specials, tried when the home page has no such links
+// (menus built with JavaScript, or links the reader can't see).
+const COMMON_PATHS = ['/happy-hour', '/specials', '/menu', '/menus', '/food-menu', '/drink-menu', '/drinks']
 
 // What a happy hour looks like (Dec 21, 2026). Places name theirs anything —
 // "Oyster Hour", "Social Hour", "Taco Tuesday" — so besides the common names, a line
@@ -64,7 +73,10 @@ export function looksLikeSpecial(line: string): boolean {
 /** The parts of a page that read like happy hours or weekly specials, with a little
  *  text around each (the deal is often on the next line); null when there are none. */
 export function specialsText(text: string): string | null {
-  const lines = text.split(/\n+/).map(l => l.trim()).filter(Boolean)
+  // Some sites run a whole menu together on one line: split long lines into sentences.
+  const lines = text.split(/\n+/)
+    .flatMap(l => l.length > 400 ? l.split(/(?<=[.!?])\s+(?=[A-Z0-9$*])|\s+[·•|]\s+/) : [l])
+    .map(l => l.trim()).filter(Boolean)
   const keep = new Set<number>()
   lines.forEach((line, i) => {
     if (!looksLikeSpecial(line)) return
@@ -77,25 +89,45 @@ export function specialsText(text: string): string | null {
   return out.join('\n').slice(0, 6000)
 }
 
-export async function readHappyHour(place: { name: string; website: string }): Promise<HappyHourRead> {
-  const first = await readPage(place.website)
-  if (!first.ok) return { readUrl: null, items: [], note: `Couldn’t open the website (${first.problem}).` }
+export { candidateLinks }
 
-  // The home page and its best "happy hour" / specials / bar / menu links (up to 4).
-  // Reading pages costs nothing; everything that looks like a special goes to the AI
-  // in one call.
+export async function readHappyHour(place: { name: string; website: string }): Promise<HappyHourRead> {
+  let host = ''
+  try { host = new URL(place.website).host.replace(/^www\./, '') } catch { return { readUrl: null, items: [], note: `The website address looks wrong (${place.website}). Fix it with Add by hand.` } }
+  if (PLATFORM.test(host)) return { readUrl: null, items: [], note: `Google lists ${host} as the website, not the place's own site. Add its happy hour by hand.` }
+
+  const first = await readPage(place.website, { datesExpected: false })
+  if (!first.ok) return { readUrl: null, items: [], note: `Couldn’t open ${place.website} (${first.problem}).` }
+
+  // The home page and its best "happy hour" / specials / bar / menu links (up to 4);
+  // common menu addresses when it has none. Reading pages costs nothing; everything
+  // that looks like a special goes to the AI in one call.
   const pages: { url: string; text: string }[] = []
   const tried = [place.website]
   const homeText = specialsText(pageText(first.html))
   if (homeText) pages.push({ url: place.website, text: homeText })
-  for (const link of candidateLinks(first.html, place.website).slice(0, 4)) {
-    const page = await readPage(link.url)
-    tried.push(link.url)
+  let links = candidateLinks(first.html, place.website).slice(0, 4).map(l => l.url)
+  const guessed = !links.length
+  if (guessed) {
+    // Only addresses that exist (a quick check, so missing pages don't open the browser).
+    const checks = await Promise.all(COMMON_PATHS.map(async p => {
+      const url = new URL(p, place.website).href
+      try { const r = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0' }, signal: AbortSignal.timeout(8000) }); return r.ok ? url : null } catch { return null }
+    }))
+    links = checks.filter((u): u is string => !!u)
+  }
+  for (const url of links) {
+    const page = await readPage(url, { datesExpected: false })
+    tried.push(url)
     if (!page.ok) continue
     const t = specialsText(pageText(page.html))
-    if (t && !pages.some(p => p.text === t)) pages.push({ url: link.url, text: t })
+    if (t && !pages.some(p => p.text === t)) pages.push({ url, text: t })
+    if (guessed && pages.length) break
   }
-  if (!pages.length) return { readUrl: null, items: [], note: `No happy hour or weekly special on the website (checked ${tried.length} page${tried.length > 1 ? 's' : ''}).` }
+  if (!pages.length) {
+    const shown = tried.map(u => u.replace(/^https?:\/\/(www\.)?/, '')).join(', ')
+    return { readUrl: null, items: [], note: `No happy hour or weekly special found. Pages read: ${shown}.` }
+  }
   const found = { url: pages[0].url, text: pages.map(p => `[Page: ${p.url}]\n${p.text}`).join('\n\n').slice(0, 9000) }
 
   const prompt = `Below is text from the website of ${place.name}, a bar or restaurant. List its regular happy hours and other standing weekly specials. They often have their own names — "Oyster Hour", "Social Hour", "Taco Tuesday", "Wine Wednesday" — and all of those count.
