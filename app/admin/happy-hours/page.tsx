@@ -133,7 +133,7 @@ export default function HappyHoursAdmin() {
     not_bar: places.filter(p => p.state === 'not_bar'),
     all: places,
   }
-  const tabs: [Tab, string][] = [['to_check', 'To check'], ['with', 'Happy hours'], ['none', 'Checked: none'], ['not_bar', 'Not a bar'], ['all', 'All']]
+  const tabs: [Tab, string][] = [['to_check', 'To check'], ['with', 'Happy hours'], ['none', 'Nothing found'], ['not_bar', 'Not a bar'], ['all', 'All']]
   const shown = groups[tab]
   const when = (iso: string | null) => iso ? new Date(iso).toLocaleDateString('en-US', { timeZone: 'America/Los_Angeles', month: 'short', day: 'numeric', year: 'numeric' }) : ''
 
@@ -154,7 +154,7 @@ export default function HappyHoursAdmin() {
             </select>
           </label>
           <span style={{ fontSize: 14, color: '#4b5563' }}>
-            {places.length} places · {groups.with.length} with happy hours · {groups.none.length} none · {groups.to_check.length} to check
+            {places.length} places · {groups.with.length} with happy hours · {groups.none.length} nothing found · {groups.to_check.length} to check
           </span>
           <span style={{ flex: 1 }} />
           <button style={btn()} onClick={() => setDraft({ key: 'new', place: { name: '', town, address: null, website: null, googlePlaceId: null }, items: [blankItem()], note: '' })}>Add by hand</button>
@@ -179,7 +179,7 @@ export default function HappyHoursAdmin() {
             const status = p.state === 'not_bar' ? 'Not a bar'
               : p.state === 'to_check' ? 'To check'
               : p.happy_hours.length ? null
-              : `Checked ${when(p.last_checked_at)}: ${p.note || 'no happy hour found'}`
+              : `Nothing found yet (checked ${when(p.last_checked_at)}). ${p.note || ''} If you know it has one, use Add by hand.`
             return (
               <div key={p.id} style={{ padding: '12px 0', borderTop: '1px solid #f0f1f3', fontSize: 14 }}>
                 <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
@@ -251,7 +251,7 @@ function Editor({ draft, setDraft, onSave, onCancel }: { draft: Draft; setDraft:
           </div>
         </div>
       ))}
-      {!draft.items.length && <p style={{ fontSize: 14, color: '#6b7280' }}>No happy hour found. Click Save to mark this place “Checked: none”, or “+ Add a time” to type one in.</p>}
+      {!draft.items.length && <p style={{ fontSize: 14, color: '#6b7280' }}>No happy hour found. Click Save to mark this place “Nothing found”, or “+ Add a time” to type one in.</p>}
       <div style={{ display: 'flex', gap: 10, marginTop: 12 }}>
         <button style={btn()} onClick={() => setDraft({ ...draft, items: [...draft.items, blankItem()] })}>+ Add a time</button>
         <span style={{ flex: 1 }} />
